@@ -1,0 +1,122 @@
+# Design
+
+How the site should look, move, and feel. Values here are starting points: change them when something better is found, and update this file when you do.
+
+## The idea in one line
+
+**A dark, quiet laboratory where the physics is the only thing that glows.**
+
+The home page is a living wave that visitors can disturb. Inside a simulation, the site becomes a calm, precise instrument. Dark comes first, and a light version comes later.
+
+## Three rules
+
+1. **Color belongs to the data.** Buttons, panels, and text are neutral. Bright color appears only where it stands for a physical quantity.
+2. **Motion comes from the model.** Things move because a calculation moved them. The interface itself only fades and slides briefly.
+3. **Equations are controls.** Point at a symbol, and its slider and its part of the picture light up with it. This is the site's signature.
+
+## Inspiration
+
+[Calystria](https://calystria.com/) is a reference for quality.
+
+**Learn from it**
+- The picture is large and the controls sit in a side panel.
+- Live plots appear next to the main view.
+- Assumptions and numerical settings are stated openly.
+- It still works, with an explanation, when 3D graphics are unavailable.
+
+**Do differently**
+- Fewer buttons. Show only what the current simulation needs.
+- No welcome window covering the simulation. Let people touch it straight away.
+- No accounts, paid features, or follow prompts.
+- Equations that respond, not just equations on display.
+
+Do not copy its name, wording, layout details, artwork, or code.
+
+## Color
+
+Define these once as CSS variables. Components use the variable names, never raw values, so that a light version can be added by changing one place.
+
+| Variable | Value | Use |
+|---|---|---|
+| `--bg` | `#0B0D0E` | Page background |
+| `--panel` | `#131718` | Panels |
+| `--line` | `#252A2B` | Decorative dividers |
+| `--control` | `#6B7573` | Outlines of buttons, sliders, and inputs |
+| `--text` | `#E9ECEA` | Main text, active controls, keyboard focus |
+| `--muted` | `#9AA3A1` | Secondary text |
+
+Colors for quantities:
+
+| Variable | Value |
+|---|---|
+| `--q1` | `#F2B134` amber |
+| `--q2` | `#56C4E8` cyan |
+| `--q3` | `#FF7A5C` coral |
+| `--q4` | `#3CCB9B` green |
+| `--q5` | `#B79CFF` violet |
+
+- A quantity keeps its color everywhere within a simulation: symbol, slider, and plot.
+- Never rely on color alone. Also use a label, line style, or marker.
+- For values that go above and below zero, blend from cyan through the background to amber.
+- Avoid rainbow color scales, purple gradients, and glowing panel borders.
+
+## Type
+
+- **Instrument Sans** for headings and text
+- **IBM Plex Mono** for numbers, units, and readings
+- **KaTeX's own font** for equations
+
+Host the fonts with the site. Body text is at least 16px. Numbers that update use fixed-width digits so they do not jitter. Use sentence case rather than wide-spaced capitals.
+
+## Shape and space
+
+- Corners are nearly square (4px or less). No pill-shaped buttons.
+- Separate things with space and thin lines, not stacks of boxes and shadows.
+- Align to a clear grid, and give the picture most of the screen.
+
+## Home page
+
+1. **The wave.** It fills the first screen and is a real calculation of the wave equation. Moving or tapping disturbs it. It moves gently by itself so the page is never still.
+2. **The words.** The site name, one plain sentence, and one button leading to the simulations. The text must stay readable over the wave.
+3. **The equation.** The wave equation sits in a corner with its live values. Pointing at the wave speed or damping symbol highlights its slider, and moving the slider changes the wave. Visitors meet the signature here first.
+4. **The simulations.** A simple list with name, subject, and one sentence each. Later, each one can show a small preview taken from its own model.
+
+## Simulation page
+
+```text
+┌──────────────────────────────────────────────────────┐
+│ ← All simulations        Name                        │
+├─────────────────────────────────────┬────────────────┤
+│                                     │ Equation       │
+│                                     │                │
+│          Main picture               │ Sliders        │
+│                                     │                │
+│                                     │ Readings       │
+├─────────────────────────────────────┤                │
+│ Play  Step  Reset  Speed     Time   │                │
+├─────────────────────────────────────┴────────────────┤
+│ Plots                                                │
+├──────────────────────────────────────────────────────┤
+│ How it works, assumptions, and limits                │
+└──────────────────────────────────────────────────────┘
+```
+
+On a phone, everything stacks: picture, playback, equation and sliders, plots, explanation.
+
+## Movement
+
+- Interface changes take 120 to 200 milliseconds, with no bouncing.
+- Nothing slides in as the visitor scrolls.
+- With the reduced-motion setting on, the wave starts paused, with a visible play button.
+- Pause animation when it is off screen or the tab is hidden.
+
+## Everyone should be able to use it
+
+- Everything works with a keyboard, with a clearly visible focus outline.
+- Anything shown by pointing also appears on keyboard focus and on tap.
+- Text contrast is at least 4.5 to 1. Control outlines are at least 3 to 1.
+- If advanced graphics are unavailable, show a simpler picture, not an empty space.
+
+## Words
+
+Plain and short. Say what something does: "Reset", "Wave speed", "This model ignores air resistance." Avoid grand claims about unlocking the universe.
