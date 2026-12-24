@@ -1,0 +1,24 @@
+{
+  // The models in ../physics and ../ee, with their tests. No DOM types: a
+  // model must not depend on the browser. Vitest's globals are typed here
+  // because model folders have no packages of their own.
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.models.tsbuildinfo",
+    "target": "es2023",
+    "lib": ["ES2023"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": ["vitest/globals"],
+    "skipLibCheck": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["models-env.d.ts", "../physics/**/*.ts", "../ee/**/*.ts"]
+}
