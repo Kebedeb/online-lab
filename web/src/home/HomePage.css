@@ -1,0 +1,281 @@
+/* ---------- First screen: the wave, the words, the equation ---------- */
+
+.hero {
+  position: relative;
+  isolation: isolate;
+  min-height: 100svh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(19rem, 23rem);
+  grid-template-rows: 1fr auto;
+  column-gap: var(--space-7);
+  padding: var(--gutter);
+  overflow: hidden;
+  cursor: crosshair;
+}
+
+/* Keeps the words readable: the wave fades toward the background behind them. */
+.hero__scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    /* Fade into the page at the bottom, so the wave has no hard edge. */
+    linear-gradient(180deg, transparent 82%, var(--bg) 100%),
+    linear-gradient(
+      100deg,
+      color-mix(in srgb, var(--bg) 88%, transparent) 0%,
+      color-mix(in srgb, var(--bg) 62%, transparent) 38%,
+      transparent 68%
+    );
+}
+
+.hero__words {
+  position: relative;
+  z-index: 1;
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: center;
+  max-width: var(--measure);
+  cursor: auto;
+}
+
+.hero__title {
+  font-size: var(--text-display);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+  letter-spacing: -0.03em;
+  font-stretch: 92%;
+}
+
+.hero__title:focus {
+  outline: none;
+}
+
+.hero__lede {
+  margin-top: var(--space-5);
+  font-size: var(--text-md);
+  line-height: 1.45;
+  max-width: 28rem;
+}
+
+.hero__cta {
+  margin-top: var(--space-6);
+}
+
+.hero__hint {
+  margin-top: var(--space-5);
+  max-width: 24rem;
+  color: var(--muted);
+  font-size: var(--text-base);
+}
+
+/* ---------- The equation in the corner ---------- */
+
+.equation-panel {
+  position: relative;
+  z-index: 1;
+  grid-column: 2;
+  grid-row: 2;
+  align-self: end;
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius);
+  cursor: auto;
+}
+
+.equation-panel__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.equation-panel__title {
+  font-size: var(--text-base);
+  font-weight: 520;
+  color: var(--muted);
+}
+
+.equation-panel__play {
+  min-height: 2.25rem;
+  min-width: 4.75rem;
+  justify-content: center;
+  padding-block: var(--space-1);
+}
+
+.equation-panel__sliders {
+  display: grid;
+  gap: var(--space-1);
+  margin-inline-start: calc(-1 * var(--space-3) - 2px);
+}
+
+.equation-panel__legend {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-base);
+}
+
+.legend-swatch {
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: var(--radius);
+}
+
+.legend-swatch + span {
+  margin-inline-end: var(--space-3);
+}
+
+.legend-swatch--neg {
+  background: var(--diverging-negative);
+}
+
+.legend-swatch--pos {
+  background: var(--diverging-positive);
+}
+
+.equation-panel__note {
+  color: var(--muted);
+  font-size: var(--text-base);
+  padding-top: var(--space-3);
+  border-top: var(--rule) solid var(--line);
+}
+
+/* ---------- Debug readout (?debug) ---------- */
+
+.wave-debug {
+  position: absolute;
+  z-index: 2;
+  top: var(--space-3);
+  right: var(--space-3);
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  background: var(--panel);
+  border: var(--rule) solid var(--line);
+  font-size: var(--text-sm);
+  cursor: auto;
+}
+
+/* ---------- Simulations ---------- */
+
+.sims {
+  /* Same left edge as the words above, on one grid. */
+  padding: var(--space-9) var(--gutter);
+  scroll-margin-top: var(--space-4);
+}
+
+.sims__title {
+  font-size: var(--text-xl);
+  font-weight: 560;
+  letter-spacing: -0.01em;
+  padding-bottom: var(--space-4);
+  border-bottom: var(--rule) solid var(--line);
+}
+
+.sims__title:focus {
+  outline: none;
+}
+
+.sims__empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  max-width: var(--measure);
+  padding-top: var(--space-6);
+}
+
+.sims__empty-lead {
+  font-size: var(--text-md);
+  font-weight: 520;
+}
+
+.sims__empty-body {
+  color: var(--muted);
+}
+
+.sims__empty .button {
+  margin-top: var(--space-2);
+}
+
+.sims__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sims__item {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) minmax(8rem, 12rem) minmax(0, 2fr);
+  gap: var(--space-2) var(--space-5);
+  align-items: baseline;
+  padding: var(--space-5) 0;
+  border-bottom: var(--rule) solid var(--line);
+}
+
+.sims__name {
+  font-size: var(--text-md);
+  font-weight: 540;
+}
+
+.sims__area,
+.sims__desc {
+  color: var(--muted);
+}
+
+/* ---------- Footer ---------- */
+
+.footer {
+  margin-inline: var(--gutter);
+  padding: var(--space-6) 0 var(--space-7);
+  border-top: var(--rule) solid var(--line);
+  color: var(--muted);
+  font-size: var(--text-base);
+}
+
+/* ---------- Phones and narrow windows: everything stacks ---------- */
+
+@media (max-width: 52rem) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    /* Keep a band of open wave between the words and the panel, so the wave
+       still fills most of the first screen on a phone. */
+    grid-template-rows: auto minmax(34svh, 1fr) auto;
+    row-gap: var(--space-6);
+    padding-top: calc(var(--gutter) + var(--space-6));
+  }
+
+  .hero__scrim {
+    background:
+      linear-gradient(180deg, transparent 88%, var(--bg) 100%),
+      linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--bg) 85%, transparent) 0%,
+        color-mix(in srgb, var(--bg) 55%, transparent) 45%,
+        transparent 70%
+      );
+  }
+
+  .hero__words {
+    grid-row: 1;
+    align-self: start;
+  }
+
+  .equation-panel {
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .sims {
+    padding-block: var(--space-8);
+  }
+
+  .sims__item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
