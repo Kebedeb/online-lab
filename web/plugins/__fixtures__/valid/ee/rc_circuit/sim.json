@@ -1,0 +1,11 @@
+{
+  "name": "RC circuit",
+  "language": "cpp",
+  "description": "A capacitor charging through a resistor.",
+  "inputs": [
+    { "id": "voltage", "label": "Voltage", "unit": "V", "min": 0, "max": 10, "default": 5 }
+  ],
+  "outputs": [
+    { "id": "current", "label": "Current", "unit": "A" }
+  ]
+}

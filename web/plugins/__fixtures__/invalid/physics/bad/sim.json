@@ -1,0 +1,7 @@
+{
+  "name": "Bad",
+  "inputs": [
+    { "id": "x", "label": "X", "unit": "m", "min": 5, "max": 1, "default": 9 }
+  ],
+  "outputs": {}
+}
