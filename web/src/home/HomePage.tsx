@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { MouseEvent } from 'react'
+import { PageTitle } from '../common/PageTitle'
 import { SITE_NAME } from '../site'
 import { simulations } from '../simulations'
 import { SimulationList } from './SimulationList'
@@ -38,7 +39,7 @@ export function HomePage() {
   return (
     <>
       <main>
-        <section className="hero" id="top" aria-labelledby="site-title">
+        <section className="hero" id="top" aria-labelledby="page-title">
           <WaveField
             c={WAVE_SPEED}
             gamma={DAMPING}
@@ -50,9 +51,7 @@ export function HomePage() {
           <div className="hero__scrim" aria-hidden="true" />
 
           <div className="hero__words">
-            <h1 id="site-title" className="hero__title" tabIndex={-1}>
-              {SITE_NAME}
-            </h1>
+            <PageTitle className="hero__title">{SITE_NAME}</PageTitle>
             <p className="hero__lede">
               Change a value in a physics or electrical model, watch what happens, and see the math
               behind it.

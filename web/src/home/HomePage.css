@@ -132,6 +132,38 @@
   color: var(--muted);
 }
 
+/* One block per area, then per topic inside it. */
+.sims__area {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
+  column-gap: var(--space-6);
+  padding: var(--space-6) 0;
+  border-bottom: var(--rule) solid var(--line);
+}
+
+.sims__area-title {
+  grid-column: 1;
+  grid-row: 1 / span 20;
+  font-size: var(--text-md);
+  font-weight: 540;
+}
+
+.sims__area > :not(.sims__area-title) {
+  grid-column: 2;
+}
+
+.sims__topic + .sims__topic,
+.sims__list + .sims__topic {
+  margin-top: var(--space-5);
+}
+
+.sims__topic-title {
+  color: var(--muted);
+  font-size: var(--text-base);
+  font-weight: 520;
+  margin-bottom: var(--space-2);
+}
+
 .sims__list {
   list-style: none;
   margin: 0;
@@ -140,19 +172,28 @@
 
 .sims__item {
   display: grid;
-  grid-template-columns: minmax(10rem, 1fr) minmax(8rem, 12rem) minmax(0, 2fr);
-  gap: var(--space-2) var(--space-5);
+  grid-template-columns: minmax(12rem, 1fr) minmax(0, 2fr);
+  gap: var(--space-1) var(--space-5);
   align-items: baseline;
-  padding: var(--space-5) 0;
-  border-bottom: var(--rule) solid var(--line);
+  padding: var(--space-3) 0;
+}
+
+.sims__item + .sims__item {
+  border-top: var(--rule) solid var(--line);
 }
 
 .sims__name {
   font-size: var(--text-md);
   font-weight: 540;
+  text-decoration: none;
 }
 
-.sims__area,
+.sims__name:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
 .sims__desc {
   color: var(--muted);
 }
@@ -194,7 +235,17 @@
     padding-block: var(--space-8);
   }
 
+  .sims__area,
   .sims__item {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sims__area-title {
+    grid-row: auto;
+    margin-bottom: var(--space-3);
+  }
+
+  .sims__area > :not(.sims__area-title) {
+    grid-column: 1;
   }
 }
