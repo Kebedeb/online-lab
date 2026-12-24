@@ -1,0 +1,11 @@
+{
+  "name": "Stern–Gerlach",
+  "language": "typescript",
+  "description": "Connect Stern–Gerlach devices and see the probability at every channel.",
+  "inputs": [
+    { "id": "theta", "label": "Machine angle θ", "unit": "°", "min": 0, "max": 180, "default": 90 }
+  ],
+  "outputs": [
+    { "id": "fraction", "label": "Fraction of atoms at each counter", "unit": "" }
+  ]
+}
