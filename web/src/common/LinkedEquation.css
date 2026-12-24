@@ -1,0 +1,37 @@
+.linked-equation__tex .katex-display {
+  margin: 0;
+  text-align: left;
+}
+
+.linked-equation__tex .katex-display > .katex {
+  text-align: left;
+}
+
+.linked-equation__tex .katex {
+  font-size: 1.3em;
+}
+
+/* A linked symbol: in its quantity's color, underlined so color is not the only cue. */
+.linked-equation__tex [data-sym] {
+  color: var(--qty);
+  cursor: pointer;
+  border-radius: var(--radius);
+  padding: 0 0.08em;
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    box-shadow var(--duration-fast) var(--ease);
+}
+
+.linked-equation__tex [data-sym]:focus-visible {
+  /* Close in, so the ring does not cover neighbouring symbols. */
+  outline-offset: 1px;
+}
+
+.linked-equation__tex [data-sym][data-active] {
+  background: color-mix(in srgb, var(--qty) 18%, transparent);
+  box-shadow: inset 0 -2px 0 var(--qty);
+  text-decoration: none;
+}
