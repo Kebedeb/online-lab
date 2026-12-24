@@ -9,4 +9,4 @@ The home page is a live calculation of the damped 2D wave equation that you can 
 - **What we plan to build, and how:** [plan.md](plan.md)
 - **How it should look:** [docs/design.md](docs/design.md)
 
-Made by Biruk and Addona.
+
