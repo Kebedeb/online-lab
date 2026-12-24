@@ -48,7 +48,7 @@ After a moment you should see:
   ➜  Local:   http://localhost:5173/
 ```
 
-Open **<http://localhost:5173/>** in your browser. You should see a dark page called "Online Lab" with a moving wave behind the text. Move the mouse across it or tap it to make waves. In the panel at the bottom right, drag the sliders to change the wave speed `c` and damping `γ`; point at or click either symbol in the equation and its slider lights up.
+Open **<http://localhost:5173/>** in your browser. You should see a dark page called "Online Lab" with a moving wave behind the text. Move the mouse across it or tap it to make waves. The small **Pause** button in the bottom right corner stops and starts the wave.
 
 When you save a file, the page updates by itself.
 
