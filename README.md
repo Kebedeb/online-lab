@@ -3,7 +3,7 @@
 A website for experimenting with physics and electrical engineering: change a value, watch what happens, and see the math behind it. Everything runs in your browser.
 
 
-The home page is a live calculation of the damped 2D wave equation that you can disturb with the mouse or a finger, with sliders for wave speed and damping. Simulations will appear in the list below it as they are finished.
+The home page shows a live calculation of the damped 2D wave equation that you can disturb with the mouse or a finger. Simulations will appear in the list below it as they are finished.
 
 - **Run it on your computer:** [docs/running.md](docs/running.md)
 - **What we plan to build, and how:** [plan.md](plan.md)

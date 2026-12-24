@@ -23,13 +23,6 @@ export function SimulationList({ simulations }: Props) {
             The first ones are being built now, in physics and in electrical engineering. Each will
             appear here as soon as it is finished.
           </p>
-          <p className="sims__empty-body">
-            Until then, the wave at the top of this page is a working model. Change its speed and
-            damping, and watch the surface respond.
-          </p>
-          <a className="button" href="#top">
-            Back to the wave
-          </a>
         </div>
       ) : (
         <ul className="sims__list">
