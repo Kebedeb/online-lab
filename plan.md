@@ -40,11 +40,15 @@ lab_root/
 │   │   ├── src/               The calculations
 │   │   └── tests/             Checks against known answers
 │   ├── simulation_2/          Same layout
+│   ├── topic_1/               Optional topic folder; simulations inside it
+│   │   └── simulation_3/      have the same layout
 │   └── shared/                Code used by more than one EE simulation
 │
 ├── physics/                   Physics models
 │   ├── simulation_1/          Same layout as above
 │   ├── simulation_2/
+│   ├── topic_1/               Optional topic folder, e.g. quantum_mechanics/
+│   │   └── simulation_3/      Same layout as above
 │   └── shared/                Code used by more than one physics simulation
 │
 ├── web/                       The website
@@ -55,7 +59,9 @@ lab_root/
 │           ├── ee/
 │           │   └── simulation_1/
 │           └── physics/
-│               └── simulation_1/
+│               ├── simulation_1/
+│               └── topic_1/
+│                   └── simulation_3/
 │
 ├── docs/
 │   └── decisions/             One short file for each big decision

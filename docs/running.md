@@ -54,9 +54,74 @@ When you save a file, the page updates by itself.
 
 ### Finding the simulations
 
-Click **Browse simulations**, or scroll down to the "Simulations" section. There are no simulations yet, so it says "No simulations yet."
+Click **Browse simulations**, or scroll down to the "Simulations" section. Simulations are grouped by subject (Physics, Electrical engineering), then by topic (for example "Quantum mechanics"). Click a name to open its page. **← All simulations** at the top of every simulation page brings you back to the list, and so does the browser's back button.
 
-A simulation appears in that list automatically when its folder has a `sim.json`, for example `physics/pendulum/sim.json`. Nothing else needs to change. If a `sim.json` is wrong, the build stops and names the file and every problem in it. See "sim.json" in `CLAUDE.md` for the fields.
+Each simulation has its own address, which you can bookmark or share. For example:
+
+- <http://localhost:5173/#/physics/quantum_mechanics/stern_gerlach>
+
+The part after `#/` is the simulation's folder. An address that matches no simulation shows "Page not found".
+
+### Trying the Stern–Gerlach lab
+
+Open **Stern–Gerlach** from the list (under Physics → Quantum mechanics), or go straight to <http://localhost:5173/#/physics/quantum_mechanics/stern_gerlach>. The lab fills the window: a dark bench above, a bar of buttons below. There is no explanation text on the page, on purpose; the physics is explained in `physics/quantum_mechanics/stern_gerlach/README.md`.
+
+**What you should see first:** an oven on the left, its white beam going into one **SG<sub>z</sub>** device, and two glowing channels leaving it: an amber one marked **+ 50%** and a cyan one marked **− 50%**. Each channel ends in a small circle (a marker).
+
+**Build something:**
+
+1. Click the marker at the end of the **+** channel. A small menu opens: SG<sub>z</sub>, SG<sub>x</sub>, SG<sub>θ</sub>, Combine. Choose **SG<sub>x</sub>**. The picture rearranges itself, and the new device shows **+ 50%** and **− 50%**.
+2. Click the marker on the SG<sub>x</sub>'s **+** channel and choose **Combine**. The other open channels get a dashed ring. Click the SG<sub>x</sub>'s **−** marker. The two beams join at a small circle labelled A, which shows **100%**: both halves went back together.
+3. Click the marker after the junction and add an **SG<sub>z</sub>**. It shows **+ 100%** and **− 0%** (an unlit thin line): putting the beams back together undid the SG<sub>x</sub>.
+4. Click the SG<sub>x</sub> device. The bar at the bottom shows its type. Choose **SG<sub>θ</sub>**, then drag the slider or type an exact angle (one decimal) in the box and press Enter. The numbers change as you drag, and the junction stays at 100%.
+5. Press **Fire one**. A glowing pulse leaves the oven, spreads along every open path, then flashes at one channel. **Fire burst** sends 100 particles over about 2 seconds.
+6. Open **Examples** and choose **Z → X → Z on one path → combine → Z**. The junction shows **83.3%** and a dotted beam marked **lost 16.7%**; the last device shows **+ 90%** and **− 10%**.
+7. Press **Plot** or **Table** to slide up a plot of the selected device's chances against θ, or a table of every channel. **Undo**, **Redo** and **Clear** cover every change.
+
+Keyboard: Tab moves between devices, markers and buttons; Enter or Space opens a marker's menu or selects a device; arrow keys move in menus; Escape closes a menu or cancels combining; Delete removes the selected device; Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes (Cmd on a Mac).
+
+On a phone the bar wraps into rows and the bench scrolls sideways when the experiment is wide. At most 4 devices fit on the bench; with 4 the menu says "4 of 4".
+
+### Adding a simulation
+
+A simulation appears in the list automatically when its folder has a `sim.json`. Nothing else needs to change. The folder may sit directly in an area, or inside a topic folder:
+
+```text
+physics/pendulum/sim.json                          no topic
+physics/quantum_mechanics/stern_gerlach/sim.json   topic "Quantum mechanics"
+```
+
+The topic's name comes from its folder name: underscores become spaces, and the first letter is capitalized. Folders called `shared/` are never treated as simulations.
+
+A `sim.json` looks like this:
+
+```json
+{
+  "name": "Simulation 1",
+  "language": "cpp",
+  "description": "One plain sentence for the simulation list.",
+  "inputs": [
+    { "id": "voltage", "label": "Voltage", "unit": "V", "min": 0, "max": 10, "default": 5 }
+  ],
+  "outputs": [
+    { "id": "current", "label": "Current", "unit": "A" }
+  ]
+}
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `name` | yes | The name shown in the list and as the page title. |
+| `language` | yes | What the model is written in, e.g. `"cpp"`, `"python"`, `"typescript"`. |
+| `description` | no | One plain sentence shown under the name in the list. |
+| `inputs` | yes | A list (it may be empty) of the values a visitor can change. Each has an `id` (a short name used in code), a `label` (shown to visitors), a `unit` (may be `""`), and numbers `min`, `max` and `default`. `min` must be less than `max`, and `default` must lie between them. |
+| `outputs` | yes | A list of the results the model returns. Each has an `id`, a `label` and a `unit` (may be `""`). |
+
+Every `id` must be different. Any other fields are ignored.
+
+If a `sim.json` is wrong, the build stops and names the file and every problem in it. While `npm run dev` is running, adding or changing any `sim.json` reloads the page by itself.
+
+A simulation's page is found automatically too: the view for `physics/quantum_mechanics/stern_gerlach` lives in `web/src/views/physics/quantum_mechanics/stern_gerlach/index.tsx`. A simulation without one is still listed, and its page says it has not been built yet.
 
 ### Stopping
 
@@ -67,8 +132,8 @@ Press `Ctrl + C` in the terminal where the server is running.
 Run these from `web/` before handing work over. Each should finish without errors.
 
 ```sh
-npm test            # all tests; ends with "Tests  31 passed" (the number will grow)
-npm run lint        # code style checks; prints nothing when all is well
+npm test            # all tests, including the models in physics/; ends with "Tests  141 passed" (the number will grow)
+npm run lint        # code style checks for web/, then physics/ and ee/; no errors when all is well
 npm run typecheck   # TypeScript checks; prints nothing when all is well
 npm run build       # builds the finished site into web/dist/
 ```
@@ -77,11 +142,14 @@ Running only some tests:
 
 ```sh
 npx vitest run src/home/wave/model.test.ts   # one test file
+npx vitest run ../physics/quantum_mechanics/stern_gerlach   # one simulation's model tests
 npx vitest run -t "damping"                  # only tests whose name contains "damping"
 npm run test:watch                           # rerun tests each time you save
 ```
 
-The wave tests print the numbers they measured, such as the frequency error and how much the edges reflect.
+The wave tests print the numbers they measured, such as the frequency error and how much the edges reflect. The Stern–Gerlach tests print how far the simulated atoms were from the exact answers, in standard deviations, and how many random benches they built.
+
+Model tests live next to their model (for example `physics/quantum_mechanics/stern_gerlach/tests/`), but are run from `web/`. Those folders have no packages of their own, so their tests use `describe`, `it` and `expect` without importing them.
 
 ## 5. View the finished site
 
@@ -92,6 +160,8 @@ npm run preview
 ```
 
 Open **<http://localhost:4173/>**. This is the site exactly as it will be published. Stop it with `Ctrl + C`.
+
+If you built for a subpath (below), open the same subpath, e.g. <http://localhost:4173/online-lab/>, and run the preview with the same `BASE_PATH`.
 
 ### Building for a subpath (as GitHub Pages will serve it)
 
@@ -124,3 +194,6 @@ To see the reduced-motion behaviour, turn on "reduce motion" in your system sett
 | The build stops with `... is not a valid sim.json` | The message names the file and lists each problem. Fix those fields and build again. |
 | The build stops with `BASE_PATH looks like a Windows file path` | In Git Bash, write `BASE_PATH=online-lab` without the leading slash. |
 | The wave looks flat and still | It may be paused (the button says **Play**), or your system asks for reduced motion. Press **Play**. |
+| Nothing moves on the Stern–Gerlach page | That is normal: beams are still until you press **Fire one** or **Fire burst**. If your system asks for reduced motion, particles do not travel; only a gentle flash appears at the channel where each one lands. |
+| `'eslint'`, `'tsc'` or `'vitest' is not recognized` although `node_modules` exists | The packages were installed by a different system (for example from WSL or another tool), which leaves no Windows launchers. Run `npm ci` in `web/` from Git Bash or PowerShell. |
+| The development server shows `403 Restricted` for a file | It only reads files in `web/`, `physics/` and `ee/`. A model file anywhere else in the repository is refused on purpose. |
