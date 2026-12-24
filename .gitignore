@@ -1,5 +1,6 @@
 # Claude Code local config and skills
 .claude/
+skills-*.json
 
 # Local task report (see CLAUDE.md)
 report.md
