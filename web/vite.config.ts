@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { katexPlugin } from './plugins/katex-plugin.ts'
@@ -23,9 +24,26 @@ function basePath(): string {
   return withLead.endsWith('/') ? withLead : `${withLead}/`
 }
 
+/** The repository root: web/, physics/ and ee/ sit side by side in it. */
+const REPO = resolve(import.meta.dirname, '..')
+
 // https://vite.dev/config/
 export default defineConfig({
   base: basePath(),
+  resolve: {
+    // Views import their models as '@physics/<topic>/<simulation>/src/...'.
+    alias: {
+      '@physics': resolve(REPO, 'physics'),
+      '@ee': resolve(REPO, 'ee'),
+    },
+  },
+  server: {
+    // Models live outside web/. Let the dev server read them, and nothing
+    // else in the repository (setting this replaces Vite's default).
+    fs: {
+      allow: [resolve(REPO, 'web'), resolve(REPO, 'physics'), resolve(REPO, 'ee')],
+    },
+  },
   plugins: [
     react(),
     simulationsPlugin(),
@@ -39,6 +57,17 @@ export default defineConfig({
     environment: 'node',
     // Show the measured numbers that the physics tests print.
     silent: false,
-    include: ['src/**/*.test.{ts,tsx}', 'plugins/**/*.test.ts'],
+    // Look for tests from the repository root, so the models' own tests in
+    // physics/ and ee/ run too.
+    dir: REPO,
+    include: [
+      'web/src/**/*.test.{ts,tsx}',
+      'web/plugins/**/*.test.ts',
+      'physics/**/tests/**/*.test.ts',
+      'ee/**/tests/**/*.test.ts',
+    ],
+    // Model folders have no packages of their own, so their tests cannot
+    // import 'vitest'; describe, it and expect are provided as globals.
+    globals: true,
   },
 })

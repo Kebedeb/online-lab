@@ -18,6 +18,13 @@ export default defineConfig([
     languageOptions: { globals: globals.browser },
   },
   {
+    // Models in ../physics and ../ee, linted by "npm run lint" from the
+    // repository root (these patterns are relative to it then). No browser
+    // globals; their tests use Vitest's globals.
+    files: ['physics/**/*.ts', 'ee/**/*.ts'],
+    languageOptions: { globals: globals.vitest },
+  },
+  {
     // Build tooling and tests of it: run in Node.
     files: ['plugins/**/*.ts', 'vite.config.ts', 'eslint.config.js'],
     languageOptions: { globals: globals.node },

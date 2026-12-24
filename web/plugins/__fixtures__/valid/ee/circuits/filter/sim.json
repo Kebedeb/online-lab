@@ -1,0 +1,6 @@
+{
+  "name": "Low-pass filter",
+  "language": "cpp",
+  "inputs": [{ "id": "f", "label": "Frequency", "unit": "Hz", "min": 1, "max": 1000, "default": 100 }],
+  "outputs": [{ "id": "gain", "label": "Gain", "unit": "" }]
+}

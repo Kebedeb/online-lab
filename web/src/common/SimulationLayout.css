@@ -1,0 +1,122 @@
+.sim-page {
+  min-height: 100svh;
+  padding: 0 var(--gutter) var(--space-8);
+}
+
+.sim-page__header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: var(--space-7);
+  row-gap: var(--space-2);
+  padding: var(--space-5) 0;
+  border-bottom: var(--rule) solid var(--line);
+}
+
+.sim-page__back {
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.sim-page__back:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.sim-page__title {
+  font-size: var(--text-lg);
+  font-weight: 580;
+  letter-spacing: -0.01em;
+}
+
+.sim-page__title:focus {
+  outline: none;
+}
+
+.sim-page__lede {
+  margin-top: var(--space-1);
+  color: var(--muted);
+  max-width: var(--measure);
+}
+
+/* Picture and playback on the left, the side panel on the right. */
+.sim-page__main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 25rem);
+  grid-template-areas:
+    'picture  side'
+    'playback side'
+    'plots    plots'
+    'explain  explain';
+  /* The picture's row is as tall as the picture; playback follows straight
+     under it, and the side panel runs down beside both. */
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  column-gap: var(--space-6);
+  padding-top: var(--space-5);
+}
+
+.sim-page__picture {
+  grid-area: picture;
+  min-width: 0;
+}
+
+.sim-page__playback {
+  grid-area: playback;
+  padding: var(--space-4) 0;
+  border-top: var(--rule) solid var(--line);
+  min-width: 0;
+}
+
+.sim-page__side {
+  grid-area: side;
+  display: grid;
+  gap: var(--space-6);
+  padding-left: var(--space-6);
+  border-left: var(--rule) solid var(--line);
+  min-width: 0;
+}
+
+.sim-page__plots {
+  grid-area: plots;
+  margin-top: var(--space-6);
+  padding-top: var(--space-6);
+  border-top: var(--rule) solid var(--line);
+  min-width: 0;
+}
+
+.sim-page__explanation {
+  grid-area: explain;
+  margin-top: var(--space-6);
+  padding-top: var(--space-6);
+  border-top: var(--rule) solid var(--line);
+  min-width: 0;
+}
+
+.sim-page__message {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  max-width: var(--measure);
+  padding-top: var(--space-7);
+}
+
+/* Phones and narrow windows: everything stacks. */
+@media (max-width: 60rem) {
+  .sim-page__header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sim-page__main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'picture' 'playback' 'side' 'plots' 'explain';
+  }
+
+  .sim-page__side {
+    padding: var(--space-5) 0 0;
+    border-left: 0;
+    border-top: var(--rule) solid var(--line);
+  }
+}

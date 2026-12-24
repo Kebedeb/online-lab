@@ -1,19 +1,26 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { createServer } from 'vite'
 import { describe, expect, it } from 'vitest'
-import { SimJsonError, validateSimDefinition } from '../src/simulations/schema.ts'
+import { SimJsonError, simulationPath, topicLabel, validateSimDefinition } from '../src/simulations/schema.ts'
 import { discoverSimulations } from './discover.ts'
+import { simulationsPlugin } from './simulations-plugin.ts'
 
 const fixtures = resolve(import.meta.dirname, '__fixtures__')
 
 describe('discoverSimulations', () => {
-  it('finds valid files in ee/ and physics/ and skips folders without sim.json', () => {
+  it('finds simulations with and without a topic, and skips shared/ and folders without sim.json', () => {
     const { simulations } = discoverSimulations(join(fixtures, 'valid'))
-    expect(simulations.map((s) => `${s.area}/${s.slug}`)).toEqual([
+    // Area first, then topic (none first), then name.
+    expect(simulations.map(simulationPath)).toEqual([
       'ee/rc_circuit',
+      'ee/circuits/filter',
       'physics/pendulum',
+      'physics/quantum_mechanics/spin',
     ])
+    expect(simulations[1]).toMatchObject({ area: 'ee', topic: 'circuits', slug: 'filter', name: 'Low-pass filter' })
+    expect(simulations[0]).not.toHaveProperty('topic')
     const rc = simulations[0]
     expect(rc.name).toBe('RC circuit')
     expect(rc.description).toBe('A capacitor charging through a resistor.')
@@ -26,8 +33,15 @@ describe('discoverSimulations', () => {
       default: 5,
     })
     // description is optional, and unknown fields are dropped.
-    expect(simulations[1].description).toBeUndefined()
-    expect(simulations[1]).not.toHaveProperty('notes')
+    const pendulum = simulations[2]
+    expect(pendulum.description).toBeUndefined()
+    expect(pendulum).not.toHaveProperty('notes')
+  })
+
+  it('names a nested file in its error', () => {
+    expect(() => discoverSimulations(join(fixtures, 'invalid-nested'))).toThrow(
+      /ee\/circuits\/bad_nested\/sim\.json[\s\S]*"name" must not be empty/,
+    )
   })
 
   it('returns an empty list when there are no sim.json files', () => {
@@ -67,6 +81,58 @@ describe('discoverSimulations', () => {
   it('names the file when it is not valid JSON', () => {
     expect(() => discoverSimulations(join(fixtures, 'broken'))).toThrow(/ee\/broken\/sim\.json[\s\S]*not valid JSON/)
   })
+})
+
+describe('topicLabel', () => {
+  it('turns a folder name into words', () => {
+    expect(topicLabel('quantum_mechanics')).toBe('Quantum mechanics')
+    expect(topicLabel('circuits')).toBe('Circuits')
+    expect(topicLabel('signal-processing')).toBe('Signal processing')
+  })
+})
+
+describe('live reload in the development server', () => {
+  it('reloads the page when a nested sim.json changes, and serves the new list', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'sims-live-'))
+    const simDir = join(root, 'physics', 'quantum_mechanics', 'spin')
+    mkdirSync(simDir, { recursive: true })
+    const write = (name: string) =>
+      writeFileSync(
+        join(simDir, 'sim.json'),
+        JSON.stringify({ name, language: 'typescript', inputs: [], outputs: [] }),
+      )
+    write('Before')
+    const server = await createServer({
+      configFile: false,
+      root,
+      logLevel: 'silent',
+      plugins: [simulationsPlugin(root)],
+      server: { middlewareMode: true, ws: false },
+    })
+    try {
+      const load = async () => {
+        const mod = await server.ssrLoadModule('virtual:simulations')
+        return (mod.simulations as { name: string; topic?: string }[]).map((s) => `${s.topic}:${s.name}`)
+      }
+      expect(await load()).toEqual(['quantum_mechanics:Before'])
+
+      const reloaded = new Promise<void>((done) => {
+        const send = server.ws.send.bind(server.ws)
+        server.ws.send = ((payload: { type: string }) => {
+          if (payload.type === 'full-reload') done()
+          return send(payload as never)
+        }) as typeof server.ws.send
+      })
+      // Give the file watcher a moment to start, then change the file.
+      await new Promise((r) => setTimeout(r, 300))
+      write('After')
+      await reloaded
+      expect(await load()).toEqual(['quantum_mechanics:After'])
+    } finally {
+      await server.close()
+      rmSync(root, { recursive: true, force: true })
+    }
+  }, 20_000)
 })
 
 describe('validateSimDefinition', () => {

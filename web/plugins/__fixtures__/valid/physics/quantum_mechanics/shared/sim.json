@@ -1,0 +1,6 @@
+{
+  "name": "Spin",
+  "language": "typescript",
+  "inputs": [{ "id": "theta", "label": "Angle", "unit": "°", "min": 0, "max": 180, "default": 90 }],
+  "outputs": [{ "id": "p", "label": "Chance", "unit": "" }]
+}
