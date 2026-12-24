@@ -8,8 +8,10 @@ const RESOLVED_ID = '\0' + VIRTUAL_ID
 /**
  * Provides `import { simulations } from 'virtual:simulations'`: the list of
  * simulations found in the repository's ee/ and physics/ folders at build
- * time. An invalid sim.json stops the build with an error naming the file.
- * In the dev server, adding, changing or removing a sim.json reloads the page.
+ * time, with or without a topic folder (see discover.ts). An invalid sim.json
+ * stops the build with an error naming the file. In the dev server, adding,
+ * changing or removing any sim.json under ee/ or physics/, at any depth,
+ * reloads the page.
  */
 export function simulationsPlugin(root = resolve(import.meta.dirname, '..', '..')): Plugin {
   return {

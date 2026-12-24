@@ -9,36 +9,67 @@ import {
 
 export const AREAS: readonly Area[] = ['ee', 'physics']
 
+/** Folders that hold shared code, never a simulation. */
+const SKIPPED = new Set(['shared'])
+
+function folders(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && !SKIPPED.has(d.name))
+    .map((d) => d.name)
+    .sort()
+}
+
 /**
- * Find every <root>/ee/<folder>/sim.json and <root>/physics/<folder>/sim.json,
- * check each one, and return them sorted by area then name. Folders without a
- * sim.json (such as shared/) are skipped. A missing ee/ or physics/ folder is
- * treated as empty. Any invalid file throws a SimJsonError naming it.
+ * Find every simulation in <root>/ee/ and <root>/physics/, at either depth:
+ *
+ *   <area>/<simulation>/sim.json
+ *   <area>/<topic>/<simulation>/sim.json
+ *
+ * A folder with a sim.json is a simulation. A folder without one is a topic,
+ * and is searched one level down. shared/ folders are skipped at both
+ * levels. A missing ee/ or physics/ folder is treated as empty. Any invalid
+ * file throws a SimJsonError naming it. Sorted by area, then topic (no
+ * topic first), then name.
  */
 export function discoverSimulations(root: string): { simulations: Simulation[]; files: string[] } {
   const simulations: Simulation[] = []
   const files: string[] = []
+
+  const read = (file: string, place: { area: Area; topic?: string; slug: string }) => {
+    files.push(file)
+    const shown = relative(root, file).replaceAll('\\', '/')
+    let data: unknown
+    try {
+      data = JSON.parse(readFileSync(file, 'utf8'))
+    } catch (err) {
+      throw new SimJsonError(shown, [`not valid JSON: ${(err as Error).message}`])
+    }
+    const sim: Simulation = { ...validateSimDefinition(data, shown), area: place.area, slug: place.slug }
+    if (place.topic) sim.topic = place.topic
+    simulations.push(sim)
+  }
+
   for (const area of AREAS) {
     const areaDir = join(root, area)
     if (!existsSync(areaDir)) continue
-    const folders = readdirSync(areaDir, { withFileTypes: true })
-      .filter((d) => d.isDirectory())
-      .map((d) => d.name)
-      .sort()
-    for (const slug of folders) {
-      const file = join(areaDir, slug, 'sim.json')
-      if (!existsSync(file)) continue
-      files.push(file)
-      const shown = relative(root, file).replaceAll('\\', '/')
-      let data: unknown
-      try {
-        data = JSON.parse(readFileSync(file, 'utf8'))
-      } catch (err) {
-        throw new SimJsonError(shown, [`not valid JSON: ${(err as Error).message}`])
+    for (const name of folders(areaDir)) {
+      const file = join(areaDir, name, 'sim.json')
+      if (existsSync(file)) {
+        read(file, { area, slug: name })
+        continue
       }
-      simulations.push({ ...validateSimDefinition(data, shown), area, slug })
+      // A topic: look one level down.
+      for (const slug of folders(join(areaDir, name))) {
+        const nested = join(areaDir, name, slug, 'sim.json')
+        if (existsSync(nested)) read(nested, { area, topic: name, slug })
+      }
     }
   }
-  simulations.sort((a, b) => a.area.localeCompare(b.area) || a.name.localeCompare(b.name))
+  simulations.sort(
+    (a, b) =>
+      a.area.localeCompare(b.area) ||
+      (a.topic ?? '').localeCompare(b.topic ?? '') ||
+      a.name.localeCompare(b.name),
+  )
   return { simulations, files }
 }

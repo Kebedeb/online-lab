@@ -41,8 +41,21 @@ export interface SimDefinition {
 /** A discovered simulation: its sim.json plus where it was found. */
 export interface Simulation extends SimDefinition {
   area: Area
+  /** Topic folder, e.g. "quantum_mechanics"; absent for <area>/<simulation>/. */
+  topic?: string
   /** Folder name, e.g. "simulation_1". */
   slug: string
+}
+
+/** A topic folder's name for people: "quantum_mechanics" becomes "Quantum mechanics". */
+export function topicLabel(folder: string): string {
+  const words = folder.replace(/[_-]+/g, ' ').trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/** Where a simulation lives: "physics/quantum_mechanics/stern_gerlach" or "ee/rc_circuit". */
+export function simulationPath(sim: Pick<Simulation, 'area' | 'topic' | 'slug'>): string {
+  return [sim.area, sim.topic, sim.slug].filter(Boolean).join('/')
 }
 
 export class SimJsonError extends Error {
