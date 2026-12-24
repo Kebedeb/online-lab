@@ -1,6 +1,8 @@
 # Claude Code local config and skills
 .claude/
+.claude/settings.local.json
 skills-*.json
+CLAUDE.md
 
 # Local task report (see CLAUDE.md)
 report.md
@@ -9,6 +11,7 @@ report.md
 .env
 .env.*
 !.env.example
+*.local
 
 # OS files
 .DS_Store
