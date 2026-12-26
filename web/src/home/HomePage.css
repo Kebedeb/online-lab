@@ -48,15 +48,10 @@
   outline: none;
 }
 
-.hero__lede {
-  margin-top: var(--space-5);
-  font-size: var(--text-md);
-  line-height: 1.45;
-  max-width: 28rem;
-}
-
+/* The name and the one button form a single group. The gap is half the name's
+   size, so it scales with the name and the button stays attached to it. */
 .hero__cta {
-  margin-top: var(--space-6);
+  margin-top: calc(var(--text-display) * 0.5);
 }
 
 /* Small and quiet, in the corner: only there to stop or start the motion. */
