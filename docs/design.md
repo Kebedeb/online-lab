@@ -12,7 +12,7 @@ The home page is a living wave that visitors can disturb. Inside a simulation, t
 
 1. **Color belongs to the data.** Buttons, panels, and text are neutral. Bright color appears only where it stands for a physical quantity.
 2. **Motion comes from the model.** Things move because a calculation moved them. The interface itself only fades and slides briefly.
-3. **Equations are controls.** Point at a symbol, and its slider and its part of the picture light up with it. This is the site's signature.
+3. **Equations are controls.** On a page that shows an equation, point at a symbol, and its slider and its part of the picture light up with it. This is the site's signature. Not every page needs an equation.
 
 ## Inspiration
 
@@ -77,11 +77,14 @@ Host the fonts with the site. Body text is at least 16px. Numbers that update us
 ## Home page
 
 1. **The wave.** It fills the first screen and is a real calculation of the wave equation. Moving or tapping disturbs it. It moves gently by itself so the page is never still.
-2. **The words.** The site name, one plain sentence, and one button leading to the simulations. The text must stay readable over the wave.
-3. **The equation.** The wave equation sits in a corner with its live values. Pointing at the wave speed or damping symbol highlights its slider, and moving the slider changes the wave. Visitors meet the signature here first.
-4. **The simulations.** A simple list with name, subject, and one sentence each. Later, each one can show a small preview taken from its own model.
+2. **The words.** The site name and one button leading to the simulations, nothing else: no sentence and no equation. The text must stay readable over the wave.
+3. **The simulations.** A simple list with name, subject, and one sentence each. Later, each one can show a small preview taken from its own model.
 
 ## Simulation page
+
+Simulation pages are visual tools for people who already know the basics. They have no explanatory text: the physics is explained in each model's `README.md`, not on the page.
+
+The side-panel layout below is the default. A simulation may use its own layout when that suits it better. The Stern–Gerlach lab does: a full-window bench, with every control in a bar along the bottom.
 
 ```text
 ┌──────────────────────────────────────────────────────┐
@@ -96,12 +99,10 @@ Host the fonts with the site. Body text is at least 16px. Numbers that update us
 │ Play  Step  Reset  Speed     Time   │                │
 ├─────────────────────────────────────┴────────────────┤
 │ Plots                                                │
-├──────────────────────────────────────────────────────┤
-│ How it works, assumptions, and limits                │
 └──────────────────────────────────────────────────────┘
 ```
 
-On a phone, everything stacks: picture, playback, equation and sliders, plots, explanation.
+The equation appears only on pages that have one. On a phone, everything stacks: picture, playback, equation and sliders, plots.
 
 ## Movement
 

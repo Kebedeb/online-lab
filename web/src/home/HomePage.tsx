@@ -52,10 +52,6 @@ export function HomePage() {
 
           <div className="hero__words">
             <PageTitle className="hero__title">{SITE_NAME}</PageTitle>
-            <p className="hero__lede">
-              Change a value in a physics or electrical model, watch what happens, and see the math
-              behind it.
-            </p>
             <a
               className="button button--primary hero__cta"
               href="#simulations"

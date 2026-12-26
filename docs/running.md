@@ -1,5 +1,7 @@
 # Running the project
 
+**Just want to use the site?** Open <https://kebedeb.github.io/online-lab/> in any up-to-date browser. Nothing needs to be installed. The rest of this guide is for running the site on your own computer, to work on it.
+
 This explains how to install, run and view the website on your own computer. You do not need to know these tools already: follow the steps in order.
 
 **Tested on:** Windows 11, in Git Bash and in PowerShell, with Node.js 24.14.1 and npm 11.11.0.
@@ -172,7 +174,17 @@ GitHub Pages serves the site from a subpath such as `https://<user>.github.io/<r
 - **PowerShell:** `$env:BASE_PATH='/online-lab/'; npm run build` (afterwards, `Remove-Item Env:BASE_PATH` to clear it)
 - **macOS and Linux (untested):** `BASE_PATH=/online-lab/ npm run build`
 
-Publishing is not set up yet.
+## 6. Publishing (automatic)
+
+You do not publish by hand. `.github/workflows/site.yml` does it on GitHub:
+
+- **On a pull request to `main`:** GitHub runs the **Check** job. It runs the same commands as section 4, in this order, on Linux: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`. Nothing is published. The result shows at the bottom of the pull request as a green tick or a red cross. A new push to the pull request stops the older check and starts again.
+- **After merging into `main`:** Check runs again on `main`. If it passes, the **Publish** job builds the site for the right subpath (it reads it from GitHub Pages, so renaming the repository still works) and puts it on <https://kebedeb.github.io/online-lab/>. This usually takes a few minutes. If Check fails, nothing is published and the old site stays up.
+- **By hand:** on GitHub, **Actions** → **Site** → **Run workflow**. On `main` this checks and publishes; on another branch it only checks.
+
+**When a check fails:** open the pull request's **Checks** tab (or the repository's **Actions** tab), click the failed run, then the red step. Its log shows the same error you would see running that command in `web/` on your computer, so run it locally to reproduce and fix it, then push again.
+
+**The first time only:** in the repository's **Settings** → **Pages**, **Source** must be set to **GitHub Actions**. Otherwise Publish fails at its "configure pages" or "deploy" step.
 
 ## Tools for checking by hand
 
