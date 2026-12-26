@@ -140,7 +140,7 @@ The site's shared agreement (`web/src/runners/model.ts`) is start, step, return.
 
 ### sim.json, and why the arrangement is separate
 
-`sim.json` lists one input, the machine angle θ in degrees (0 to 180), and one output, the fraction of atoms at each counter. That describes the quantity every machine and combiner has.
+`sim.json` lists one input, the machine angle θ in degrees (0 to 180), and one output, the share of particles at each open channel (a lost beam also ends at its own counter, so it is counted the same way). That describes the quantity every machine and combiner has.
 
 The arrangement of pieces is not a quantity with a range. It is a choice, so it cannot be a `sim.json` input. Instead it is passed to `start()` as `experiment`, plain data that can be saved as JSON:
 
