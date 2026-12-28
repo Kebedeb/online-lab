@@ -1,0 +1,27 @@
+{
+  // Website code that runs in Node for tests only: the Python runner test
+  // helpers and the tests that start real Pyodide in the test process.
+  // Kept apart so the website itself is checked without Node types.
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node-tests.tsbuildinfo",
+    "target": "es2023",
+    "lib": ["ES2023", "DOM"],
+    "module": "esnext",
+    "types": ["vite/client", "node"],
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "paths": {
+      "@physics/*": ["../physics/*"]
+    },
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src/virtual-modules.d.ts", "src/runners/python/testing.ts", "src/**/*.node.test.ts"]
+}

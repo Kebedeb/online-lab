@@ -27,5 +27,7 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  // Tests that run Pyodide in Node: checked by tsconfig.node-tests.json.
+  "exclude": ["src/runners/python/testing.ts", "src/**/*.node.test.ts"]
 }
