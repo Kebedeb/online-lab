@@ -48,7 +48,7 @@ def test_500_random_drawings_give_finite_ordered_energies():
 def test_a_drawn_square_well_matches_the_ready_made_one():
     """A drawing with vertical sides inside hard walls, against an infinite well
     with a finite well inside it, solved by the ready-made finite well."""
-    pts = [[-2.0, 0], [-0.5, 0], [-0.5, -10], [0.5, -10], [0.5, 0], [2.0, 0]]  # the same region
+    pts = [[-2.0, 10], [-0.5, 10], [-0.5, 0], [0.5, 0], [0.5, 10], [2.0, 10]]  # the same region, floor at 0
     drawn = solve(make_potential({"kind": "drawn", "points": pts}))
     ready = solve(make_potential({"kind": "finite", "width": 1.0, "depth": 10.0}))
     n = int(ready.bound.sum())

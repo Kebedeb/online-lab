@@ -65,6 +65,7 @@ Click **Browse simulations**, or scroll down to the "Simulations" section. Simul
 Each simulation has its own address, which you can bookmark or share. For example:
 
 - <http://localhost:5173/#/physics/quantum_mechanics/stern_gerlach>
+- <http://localhost:5173/#/physics/quantum_mechanics/wavefunctions>
 
 The part after `#/` is the simulation's folder. An address that matches no simulation shows "Page not found".
 
@@ -87,6 +88,27 @@ Open **Stern–Gerlach** from the list (under Physics → Quantum mechanics), or
 Keyboard: Tab moves between devices, markers and buttons; Enter or Space opens a marker's menu or selects a device; arrow keys move in menus; Escape closes a menu or cancels combining; Delete removes the selected device; Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes (Cmd on a Mac).
 
 On a phone the bar wraps into rows and the bench scrolls sideways when the experiment is wide. At most 4 devices fit on the bench; with 4 the menu says "4 of 4".
+
+### Trying the Wavefunctions lab
+
+Open **Wavefunctions** from the list (Physics → Quantum mechanics), or go to <http://localhost:5173/#/physics/quantum_mechanics/wavefunctions>. Like the Stern–Gerlach lab, it has no explanation text; the physics is in `physics/quantum_mechanics/wavefunctions/README.md`.
+
+**What you should see first:** a finite well (a white box shape, its floor at 0 eV and its rim at 10 eV) with six gray energy levels, the lowest one amber, and below it an amber hump: where the particle is likely to be. The levels appear at once, before the solver has loaded; a small "Loading the solver" line sits at the bottom of the right panel for a few seconds the first time, then disappears.
+
+**Try it:**
+
+1. Drag the small square on the rim, to the left of the well, up: the well gets deeper and the levels move as you drag (energies are measured from the floor, so the floor stays at 0 eV). Let go, and a more accurate answer follows. The **Depth** box on the right always shows the same number. You can also type a number there, or click a square and use the arrow keys.
+2. Click a level (or its label), or use **‹ ›** next to **Level**. Close levels share one label such as **E₁–E₈ ▾**; click it for a list. A drawn potential offers its 10 lowest levels first; **Show more** offers up to 30.
+3. Click the potential's name (**Finite well ▾**) to see all ten potentials as small pictures; **Draw your own** is set apart at the bottom. Escape or a click elsewhere closes it.
+4. In **Draw your own**, drag on the upper graph to draw. **Erase** puts parts back to the flat floor; **Undo**, **Redo** and **Clear all** cover every change. With the keyboard, click the graph (or Tab to it), then Left/Right move the cursor and Up/Down raise or lower the floor there.
+5. Switch the lower graph between **Probability density**, **Wavefunction** and **Both**. In Wavefunction, tick the parts to show; **Phase** colors the area under |Ψ| and shows a round color key.
+6. Press **Play** (or Space). The wavefunction turns once about every 4 seconds at 1×; "1 s = X fs" says how much real time that is. For a single level, |Ψ|² does not move, and "Stationary state" appears beside the time: that is the physics, not a fault. **Step** moves on a little, **Restart** returns to 0 fs. Changing the potential or the level also returns to 0 fs.
+7. Drag across the |Ψ|² graph to choose a region: the panel shows its limits and the chance of finding the particle there. Drag its green edges to adjust it; **Clear region** removes it.
+8. **?** shows a short help card. **Reset** returns everything to the opening.
+
+If the solver cannot load (for example offline on a first visit), a box says so and offers **Retry**; the saved opening levels can still be explored. If you change the potential then, its levels are hidden (the panel says "No levels for these settings yet"), because the old ones belong to another potential.
+
+On a phone the graphs come first, then the play bar, then the settings; the page scrolls.
 
 ### Adding a simulation
 
@@ -263,6 +285,7 @@ To see the reduced-motion behaviour, turn on "reduce motion" in your system sett
 | `npm ci` or the build stops with `Could not download ... numpy-...whl` | The first install needs the internet to fetch NumPy for Pyodide (step 2). Connect and run `npm run fetch:python` in `web/`. |
 | `numpy-...whl does not match Pyodide's lock file, so it was not used.` | The downloaded file is not the one Pyodide expects (a broken download, or a proxy changed it). The bad file has been deleted; run `npm run fetch:python` again. If it keeps happening, do not work around it: tell Biruk. |
 | `NumPy for Pyodide ... is not in web/.cache/...` in `npm test` | Run `npm run fetch:python` in `web/`. |
+| The Wavefunctions lab says "The solver could not be loaded" | Check the connection and press **Retry**. As with the test page below, the files under `pyodide/` must load from the site's own address. |
 | The test page stays on "Downloading Python" or shows an error | Check the connection and press **Try again**. In the browser's developer tools (F12 → Network), the files under `pyodide/` should load from the same address as the site. |
 | `python` is not recognized, or opens the Microsoft Store (Windows) | Install Python from python.org and tick "Add python.exe to PATH"; open a new terminal. Not needed for the website itself. |
 | `No module named pytest` or `No module named numpy` | The project's `.venv` is not active, or the packages are not installed in it. Activate it and run the `pip install` line in section 4. |

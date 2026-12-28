@@ -28,7 +28,7 @@ export interface SolverState {
   progress: number
   /** The newest solution received (starts as the saved opening example). */
   solution: Solution
-  /** A plain message when the last solve failed. */
+  /** A message when solving the current settings failed (null otherwise, also while they are being solved). */
   error: string | null
   retry: () => void
 }
@@ -48,7 +48,8 @@ export function useSolver(
   const [status, setStatus] = useState<SolverStatus>('loading')
   const [progress, setProgress] = useState(0)
   const [solution, setSolution] = useState<Solution>(opening)
-  const [error, setError] = useState<string | null>(null)
+  // The settings whose solve failed, so an old failure is not shown for new settings.
+  const [failed, setFailed] = useState<{ key: string; message: string } | null>(null)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
@@ -99,11 +100,11 @@ export function useSolver(
       .then((r) => {
         if (!mounted.current || r.status !== 'done' || seq < shown.current.seq) return
         shown.current = { seq }
-        setError(null)
+        setFailed(null)
         setSolution(fromSolver(key, r.value))
       })
       .catch((e: Error) => {
-        if (mounted.current && seq >= shown.current.seq) setError(e.message)
+        if (mounted.current && seq >= shown.current.seq) setFailed({ key, message: e.message })
       })
     // settings is represented by key
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -115,5 +116,6 @@ export function useSolver(
     setAttempt((a) => a + 1)
   }, [])
 
+  const error = failed !== null && failed.key === key ? failed.message : null
   return { status, progress, solution, error, retry }
 }

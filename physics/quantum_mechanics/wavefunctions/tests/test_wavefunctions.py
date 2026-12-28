@@ -115,8 +115,8 @@ def test_settings_outside_their_limits_are_refused():
 def test_several_wells_from_one_to_eight():
     for n in range(1, 9):
         sol = solve(make_potential({"kind": "several", "count": n, "width": 0.4, "depth": 10, "spacing": 0.6}), n_states=100)
-        # Each well holds one level below about 2 eV above the bottom: n of them.
-        assert int(np.sum(sol.energies + 10 < 2.0)) == n
+        # Each well holds one level below about 2 eV above the floor: n of them.
+        assert int(np.sum(sol.energies < 2.0)) == n
 
 
 @pytest.mark.parametrize("settings", CASES[:6], ids=lambda s: s["kind"])

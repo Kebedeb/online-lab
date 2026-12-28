@@ -42,14 +42,29 @@
   flex: 1 1 0;
 }
 
-/* In Both, the energy graph gives up some room; all three stay readable. */
+/* In Both, the spacing shrinks first; then each graph gives up a little
+   room, the energy graph least. All three stay readable on a laptop. */
+.wf-lab--both .wf-graphs {
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-1);
+}
+
 .wf-lab--both .wf-graph--energy {
-  flex: 1 1 0;
+  flex: 1.15 1 0;
 }
 
 .wf-lab--both .wf-graph--density,
 .wf-lab--both .wf-graph--wave {
-  flex: 0.8 1 0;
+  flex: 0.78 1 0;
+}
+
+.wf-lab--both .wf-graph__head {
+  margin-bottom: 0;
+}
+
+.wf-lab--both .wf-segmented__option {
+  min-height: 2rem;
 }
 
 .wf-graph__head {
@@ -158,21 +173,85 @@
   opacity: 0.35;
 }
 
-/* The round color key for the phase: the same four colors as the graph. */
-.wf-phase-key {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-
+/* The phase: a small wheel beside its switch, and a round key with its
+   angles marked beside the graph. The same four colors as the graph, in the
+   same order counterclockwise from 0° at the right. */
 .wf-phase-key__wheel {
   flex: none;
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: conic-gradient(from 90deg, var(--q2), var(--q1), var(--q3), var(--q5), var(--q2));
+  background: conic-gradient(from 90deg, var(--q2), var(--q5), var(--q3), var(--q1), var(--q2));
+}
+
+.wf-phase-key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* In Both the dial overhangs its row a little, into the gap above, instead
+   of making the row (and so the graph below it) shorter. */
+.wf-lab--both .wf-phase-key__dial {
+  margin: -14px 0 -6px;
+}
+
+/* In Both there is less room: the key keeps its dial and angles beside
+   the "Phase" switch, and its caption is left to screen readers (the
+   figure's label), so the legend stays on one row above a taller graph. */
+.wf-lab--both .wf-phase-key__caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.wf-phase-key__dial {
+  position: relative;
+  display: inline-block;
+  width: 64px;
+  height: 44px;
+}
+
+.wf-phase-key__wheel--large {
+  position: absolute;
+  left: 18px;
+  top: 8px;
+  width: 28px;
+  height: 28px;
+}
+
+.wf-phase-key__angle {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1;
+  color: var(--muted);
+}
+
+.wf-phase-key__angle--0 {
+  left: 48px;
+  top: 17px;
+}
+
+.wf-phase-key__angle--90 {
+  left: 24px;
+  top: -3px;
+}
+
+.wf-phase-key__angle--180 {
+  right: 48px;
+  top: 17px;
+}
+
+.wf-phase-key__angle--270 {
+  left: 21px;
+  bottom: -3px;
 }
 
 /* ---- The view switch ---- */
@@ -240,7 +319,7 @@
 
 .wf-field {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 8.5rem;
+  grid-template-columns: minmax(0, 1fr) 7.5rem;
   align-items: center;
   gap: var(--space-2);
 }
@@ -265,10 +344,6 @@
 
 .wf-field .wf-select {
   width: 100%;
-}
-
-.wf-section > .wf-field:first-of-type {
-  grid-template-columns: 1fr;
 }
 
 .wf-number {
@@ -451,9 +526,361 @@
   padding-left: 1.1em;
 }
 
+/* "Stationary state": beside the time while a single level plays. */
+.wf-stationary {
+  margin-right: var(--space-4);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.wf-more.button {
+  align-self: flex-start;
+}
+
+/* ---- Level labels (HTML over the energy graph) ---- */
+
+.wf-levels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.wf-levels--stale {
+  opacity: 0.35;
+}
+
+.wf-level-label-wrap {
+  position: absolute;
+  transform: translateY(-100%);
+  pointer-events: auto;
+}
+
+.wf-level-label {
+  display: block;
+  padding: 1px var(--space-1);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 16px;
+  white-space: pre;
+  cursor: pointer;
+}
+
+.wf-level-label:hover {
+  color: var(--text);
+}
+
+.wf-level-label--selected {
+  color: var(--q1);
+}
+
+.wf-level-list {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 4;
+  min-width: 11rem;
+  max-height: 16rem;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+  list-style: none;
+  background: var(--panel);
+  border: var(--rule) solid var(--control);
+  border-radius: var(--radius);
+}
+
+.wf-level-list__item {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.wf-level-list__item:hover {
+  background: var(--line);
+}
+
+.wf-level-list__item[aria-current='true'] {
+  color: var(--q1);
+}
+
+/* ---- Handles ---- */
+
+.wf-handle {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  touch-action: none;
+}
+
+.wf-handle--x {
+  cursor: ew-resize;
+}
+
+.wf-handle--y {
+  cursor: ns-resize;
+}
+
+.wf-handle__mark {
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--text);
+  border-radius: var(--radius);
+  background: var(--bg);
+  transition: transform var(--duration-fast) var(--ease);
+}
+
+.wf-handle:hover .wf-handle__mark,
+.wf-handle:focus-visible .wf-handle__mark {
+  transform: scale(1.25);
+  background: var(--text);
+}
+
+.wf-handle:focus-visible {
+  outline: none;
+}
+
+.wf-handle:focus-visible .wf-handle__mark {
+  outline: var(--focus-ring);
+  outline-offset: 3px;
+}
+
+/* ---- Drawing ---- */
+
+.wf-plot--draw .wf-plot__canvas {
+  cursor: var(--cursor-pencil);
+  touch-action: none;
+}
+
+.wf-plot--erase .wf-plot__canvas {
+  cursor: var(--cursor-eraser);
+}
+
+.wf-graph__hint {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  margin: 0;
+  transform: translateX(-50%);
+  color: var(--muted);
+  font-size: var(--text-md);
+  pointer-events: none;
+}
+
+.wf-draw-tools {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.wf-draw-tools__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.wf-small-button.button {
+  min-height: 2.25rem;
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.wf-small-button.button:disabled {
+  color: var(--muted);
+  border-color: var(--line);
+  cursor: not-allowed;
+}
+
+/* ---- The region ---- */
+
+.wf-plot--region .wf-plot__canvas {
+  cursor: col-resize;
+}
+
+.wf-region-edge {
+  position: absolute;
+  z-index: 2;
+  width: 20px;
+  margin-left: -10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.wf-region-edge__grip {
+  position: absolute;
+  left: 6px;
+  top: 0;
+  width: 8px;
+  height: 18px;
+  border: 1.5px solid var(--q4);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.wf-region-edge:focus-visible {
+  outline: none;
+}
+
+.wf-region-edge:focus-visible .wf-region-edge__grip {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.wf-values__share {
+  color: var(--q4);
+}
+
+.wf-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* ---- The gallery ---- */
+
+.wf-gallery-anchor {
+  position: relative;
+}
+
+.wf-gallery-button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
+  border: var(--rule) solid var(--control);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.wf-gallery-button:hover {
+  border-color: var(--text);
+}
+
+.wf-gallery-button .wf-picture {
+  width: 64px;
+  height: 38px;
+}
+
+.wf-picture__line {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.wf-picture__wall {
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+
+/* Over the graphs, next to the panel, so the panel's scrolling never clips it. */
+.wf-gallery {
+  position: absolute;
+  right: calc(19rem - var(--space-2));
+  top: 4.75rem;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: min(34rem, calc(100vw - 2 * var(--gutter)));
+  padding: var(--space-3);
+  background: var(--panel);
+  border: var(--rule) solid var(--control);
+  border-radius: var(--radius);
+}
+
+.wf-gallery__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wf-gallery__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  padding: var(--space-2) var(--space-1);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.wf-gallery__item:hover {
+  border-color: var(--text);
+}
+
+.wf-gallery__item[aria-current='true'] {
+  border-color: var(--text);
+  background: var(--line);
+}
+
+/* Draw your own, set apart from the ready-made potentials. */
+.wf-gallery__draw {
+  flex-direction: row;
+  justify-content: center;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+  border-style: dashed;
+  border-color: var(--control);
+}
+
+.wf-header-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.wf-reset.button {
+  min-height: 2.25rem;
+  padding: var(--space-1) var(--space-3);
+}
+
 /* ---- Phone: graphs, then playback, then the panel; the page scrolls. ---- */
 
 @media (max-width: 40rem) {
+  /* The header has Reset and help as well as the way back: the way back
+     takes its own line so nothing is wider than the phone. */
+  .wf-lab .lab__header {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+    align-items: center;
+  }
+
+  .wf-lab .lab__back {
+    flex-basis: 100%;
+  }
+
   .wf-lab {
     height: auto;
     min-height: 100dvh;
@@ -465,14 +892,35 @@
     display: contents;
   }
 
+  /* Each graph has its own height on a phone, so a legend that wraps onto
+     more lines never squeezes its graph. */
   .wf-graphs {
     order: 1;
-    height: 34rem;
     padding: var(--space-2);
   }
 
-  .wf-lab--both .wf-graphs {
-    height: 44rem;
+  .wf-graph,
+  .wf-lab--both .wf-graph--energy,
+  .wf-lab--both .wf-graph--density,
+  .wf-lab--both .wf-graph--wave {
+    flex: none;
+  }
+
+  .wf-plot {
+    flex: none;
+    height: 13.5rem;
+  }
+
+  .wf-graph--energy .wf-plot {
+    height: 15rem;
+  }
+
+  .wf-lab--both .wf-plot {
+    height: 11rem;
+  }
+
+  .wf-lab--both .wf-graph--energy .wf-plot {
+    height: 13rem;
   }
 
   .wf-bar {
@@ -488,7 +936,27 @@
 
   .wf-graph__head,
   .wf-switch {
-    padding-left: var(--space-2);
+    padding-left: 50px; /* the narrow gutter in draw.ts pads() */
+  }
+
+  .wf-graphs {
+    padding-left: var(--space-1);
+    padding-right: var(--space-1);
+  }
+
+  .wf-level-label {
+    font-size: 12px;
+    padding: 0 2px;
+  }
+
+  .wf-gallery {
+    position: fixed;
+    left: var(--space-3);
+    right: var(--space-3);
+    top: 4rem;
+    width: auto;
+    max-height: calc(100dvh - 5rem);
+    overflow-y: auto;
   }
 
   .wf-rate {

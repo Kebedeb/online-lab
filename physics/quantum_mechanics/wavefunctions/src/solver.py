@@ -33,6 +33,11 @@ from units import HBAR2_2M
 QUICK = 100
 ACCURATE = 200
 
+#: The most box states a quick or accurate solve grows to (see states_for).
+#: In a browser on a laptop, 200 states take about 30 ms and 400 about 250 ms.
+QUICK_MOST = 200
+ACCURATE_MOST = 400
+
 #: Cells per box state for the potential integral.
 CELLS_PER_STATE = 6
 
@@ -67,6 +72,9 @@ class Solution:
     bound: np.ndarray
     #: True for levels the box states resolve well (see resolved_levels).
     resolved: np.ndarray
+    #: False when the potential holds more bound levels than these box
+    #: states can resolve, so the highest ones may be missing (see states_for).
+    complete: bool = True
 
     @property
     def region(self):
@@ -208,7 +216,15 @@ def bound_levels(potential, energies, psi, i0, i1, dx, V_region, mass=1.0):
 
     - Below the potential's limit (where it levels off; for a potential that
       keeps rising, the potential at the region's ends).
-    - And, unless the walls are real, not a product of the walls: either the
+    - When the limit is where the continuum begins (potential.threshold),
+      that is all. Putting hard walls around a potential can only raise each
+      level (the k-th level with walls lies at or above the k-th level
+      without them, by the min-max principle), so a level found below the
+      limit always stands for a real bound level, however far its tail
+      reaches. An earlier version also dropped levels whose tails touched
+      the walls, which lost real levels close to the rim (a 0.6 nm, 10 eV
+      well has 4, and it reported 3).
+    - Otherwise, unless the walls are real, not a product of the walls: either the
       walls are out of the level's reach (walls_reachable), or almost nothing
       of the level lies near them. For hydrogen this keeps only the levels
       that fit well inside the region. (The reach test matters for quick
@@ -220,7 +236,7 @@ def bound_levels(potential, energies, psi, i0, i1, dx, V_region, mass=1.0):
     if limit is None:
         limit = min(V_region[0], V_region[-1])
     bound = energies < limit
-    if not potential.walls:
+    if not potential.walls and not potential.threshold:
         a, b = potential.region
         h = (b - a) / V_region.size
         candidates = np.nonzero(bound)[0]
@@ -246,6 +262,40 @@ def resolved_levels(energies, V_min, mass, n_states, L):
     """Levels whose kinetic energy is well inside what N box states can describe."""
     k = RESOLVED_SHARE * n_states * np.pi / L
     return (energies - V_min) < (HBAR2_2M / mass) * k**2
+
+
+def rim_wavenumber(potential, mass):
+    """For a potential whose limit is the continuum's edge: the largest
+    wavenumber any bound level reaches, k = sqrt(2m (limit - V_min)) / hbar
+    (inside the well for a level at the rim, and in the decay outside it for
+    the deepest level). None for other potentials."""
+    if not potential.threshold:
+        return None
+    a, b = potential.region
+    V_min = float(np.min(potential.V(np.linspace(a, b, 4001))))
+    return float(np.sqrt(max(potential.limit - V_min, 0.0) * mass / HBAR2_2M))
+
+
+def states_needed(potential, mass):
+    """Box states that resolve every bound level (RESOLVED_SHARE times the
+    highest box state's wavenumber reaches the rim wavenumber), or None when
+    that does not apply."""
+    k = rim_wavenumber(potential, mass)
+    if k is None:
+        return None
+    a, b = potential.region
+    return int(np.ceil(1.05 * k * (b - a) / (RESOLVED_SHARE * np.pi)))
+
+
+def states_for(potential, mass, base, most):
+    """Box states for one solve: `base`, or more (up to `most`) when the
+    potential holds levels that `base` cannot resolve: wide, deep or heavy
+    wells. With a fixed number, such wells lost their highest levels and the
+    deep ones were up to 0.2 eV off (tests/test_known_answers.py)."""
+    need = states_needed(potential, mass)
+    if need is None:
+        return base
+    return int(min(most, max(base, need)))
 
 
 def solve(potential, mass=1.0, n_states=ACCURATE):
@@ -286,6 +336,8 @@ def solve(potential, mass=1.0, n_states=ACCURATE):
     sol.psi = psi
     sol.bound = bound_levels(potential, energies, psi, i0, i1, dx, Vc, mass)
     sol.resolved = resolved_levels(energies, float(np.min(Vc)), mass, n_states, b - a)
+    need = states_needed(potential, mass)
+    sol.complete = need is None or n_states >= need
     return sol
 
 

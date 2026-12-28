@@ -104,6 +104,28 @@ The side-panel layout below is the default. A simulation may use its own layout 
 
 The equation appears only on pages that have one. On a phone, everything stacks: picture, playback, equation and sliders, plots.
 
+## Wavefunctions lab: colors and line styles
+
+Each quantity has one color and one line style everywhere in the lab: curve, legend sample, values and readout. The legend shows a short sample of the actual line, never a color name.
+
+| Quantity | Color | Line |
+|---|---|---|
+| Potential V(x) | `--text` | solid, 2 px |
+| Energy levels | `--control` | solid, 1 px |
+| Selected level | `--q1` amber | solid, 2 px, glow |
+| Probability density \|Ψ\|² | `--q1` amber | solid, glow |
+| Real part Re Ψ | `--q2` cyan | solid, glow |
+| Imaginary part Im Ψ | `--q3` coral | dashed 8/6, glow (drawn over Re) |
+| Magnitude \|Ψ\| | `--q5` violet | dotted, 2.5 px, glow |
+| Chosen region | `--q4` green | filled under \|Ψ\|², edges as small grips |
+| Phase of Ψ | cyan → amber → coral → violet around the circle | fills the area under \|Ψ\| |
+| Classically forbidden | a faint tint | |
+| Beyond a hard wall | hatching, with the wall as a solid line | |
+
+- The glow follows the line's own dashes and dots, so dashed and dotted lines stay distinct.
+- The phase has a round color key with 0°, 90°, 180° and 270° marked. Colors run counterclockwise from 0° at the right: cyan, amber (90°), coral (180°), violet (270°).
+- Labels and handles are HTML over the canvas, in `--font-mono` for numbers. On a phone, level labels sit in the right margin and combined labels are shortened ("E₁–₈").
+
 ## Movement
 
 - Interface changes take 120 to 200 milliseconds, with no bouncing.

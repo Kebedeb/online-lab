@@ -12,9 +12,12 @@ Pyodide and the site's Python runner (`web/src/runners/python/`). The sum
 above is computed for every animation frame by `src/animate.ts`, in
 TypeScript, because it must run 60 times a second.
 
-There is no `sim.json` yet: the lab's page comes in step 2 of the plan. Until
-then a plain test page shows the solver at `#/test/wavefunctions` (not
-linked from anywhere).
+The lab's page is `web/src/views/physics/quantum_mechanics/wavefunctions/`
+(the "Bound states" screen, step 2 of the plan). The plain test page from
+step 1 is still at `#/test/wavefunctions` (not linked from anywhere).
+`src/potentials.ts` is a TypeScript copy of the potentials, so the page can
+draw them before Python has loaded, and `src/drawing.ts` holds the rules for
+drawing a potential by hand (below).
 
 ## Units
 
@@ -49,13 +52,21 @@ energies and whose eigenvectors are the amounts of each φₙ in each level
   for drawing the levels on the grid (a sine sum per level). The numbers are
   the same as multiplying out the sampled box states (a test checks this);
   in the browser it is about four times faster.
-- **Quick** uses N = 100 (while a slider is dragged), **accurate** N = 200
-  (when it is let go).
+- **Quick** uses N = 100 (while a handle is dragged), **accurate** N = 200
+  (when it is let go). Wells that need more box states to hold all their
+  levels get more (`states_for`), up to 200 quick and 400 accurate: a level
+  near the rim has wavenumber about k = √(2m·depth)/ħ, and needs
+  N ≥ 1.05 · kL / (π/2). A solve that hits the cap says so (`complete` is
+  false), and the page tells the visitor that some levels near the rim are
+  not shown.
 
 **The region.** For the infinite well the walls are the well itself. For
 every other potential the region is wider than the potential's interesting
 part, so the walls have no effect on the bound levels: for example the finite
-well gets max(1.5 nm, its width) on each side. Barriers, steps and empty
+well gets max(width, 1.5 nm/√m) on each side, m in electron masses
+(`_margin`; the same for stepped, double and several wells). A level just
+below the rim reaches far out of the well, and a lighter particle reaches
+further, so the room grows as 1/√m. Barriers, steps and empty
 space get extra room the size of the view on each side, so a moving packet
 has room beyond the visible graph.
 
@@ -66,10 +77,20 @@ which are resolved.
 
 - **Bound**: below the potential's limit (where it levels off, e.g. 0 for a
   finite well, D for Morse; for a potential that keeps rising, V at the
-  region's ends) and, unless the walls are real, less than 10⁻⁶ of the
-  probability in the outer 1% of the region. For hydrogen only the outer end
-  counts, since r = 0 is physical. Levels are counted from the lowest and
-  stop at the first that is not bound.
+  region's ends). For potentials whose limit is a continuum edge (finite,
+  stepped, Morse, Pöschl–Teller, double wells, and several wells without a
+  field: `Potential.threshold`), that is the whole rule. The box's walls only
+  raise energies (min-max principle), so any level found below the limit
+  really is a bound level of the open potential. For the others, a level
+  must also have less than 10⁻⁶ of its probability in the outer 1% of the
+  region (for hydrogen only the outer end counts, since r = 0 is physical).
+  Levels are counted from the lowest and stop at the first that is not bound.
+
+  *Why the split.* The edge test used to apply to every potential, and it
+  dropped real levels close to the rim: in a 0.6 nm, 10 eV finite well the
+  4th level (9.8672 eV above the bottom, 0.133 eV below the rim) has
+  1.5 × 10⁻⁶ of its probability near the walls, so it was thrown away. It is
+  not a numerical artefact; the level's tail is simply long.
 - **Resolved**: kinetic energy below (ħ²/2m)(N π / 2L)², i.e. a wavenumber
   at most half the highest box state's. A packet that needs higher levels is
   reported as partly unresolved. On a 5 eV packet meeting a sharp barrier,
@@ -90,10 +111,22 @@ which are resolved.
 | `morse` | depth D (eV, 0.5–20), a (1/nm, 0.5–10): V = D(1 − e^(−ax))² |
 | `poschl-teller` | λ (0.5–20), a (1/nm): V = −(ħ²a²/2m) λ(λ+1) / cosh²(ax) |
 | `double` | width of each (0.1–5), depth, separation of centers (≥ width) |
-| `several` | count (1–8), width, depth, spacing, field (eV/nm, −10 to 10, a constant slope) |
+| `several` | count (1–8), width, depth, spacing, field (eV/nm, −10 to 10, a constant slope about the center) |
 | `hydrogen` | ℓ (0–3), radius (nm, 1–20, default 3): the radial equation for u = rR, V = −e²/4πε₀r + ħ²ℓ(ℓ+1)/2mr² |
 | `barrier`, `step`, `two-barriers`, `empty` | height (eV, −30 to 30), widths, gap; view (half-width, 2–40 nm) |
 | `drawn` | points [x, V]: 2–5,000, x in order, total width 0.1–40 nm, \|V\| ≤ 100 eV; a repeated x is a vertical jump |
+
+**Where 0 eV is.** The finite, stepped, double and several wells measure
+energy from the bottom of the well: the floor is 0 eV and the surroundings
+(the rim) are at +depth, so a level's energy is its height above the floor.
+For a stepped well the deeper part's floor is 0 and the rim is at the larger
+depth. With an electric field the wells tilt about the center: the floor
+line through x = 0 is at 0 eV, so V = F·x along the floors and depth + F·x
+outside. Hydrogen, Morse and Pöschl–Teller keep their usual zero (hydrogen
+and Pöschl–Teller at 0 far away, Morse at its minimum). Moving the zero adds
+the same constant to every energy and to the limit: level spacings,
+wavefunctions and the number of levels are unchanged (`tests/test_zero.py`
+checks this against the old zero, to 10⁻⁹ eV and 10⁻⁸ in ψ).
 
 Every kind also takes `mass` (electron masses, 0.1–10). Values outside the
 ranges are refused with a plain message naming the setting and its range.
@@ -137,7 +170,7 @@ Expected values come from formulas or from root-finding of exact equations
 | Case | Accurate (200 states) |
 |---|---|
 | Infinite well, 1 nm | within 10⁻⁴ eV |
-| Finite well 1 nm, 10 eV | within 5 × 10⁻⁴ eV (6 bound; the 6th, 9.7693 eV from the bottom, is not in the plan's table but matches the formula) |
+| Finite well 1 nm, 10 eV | within 5 × 10⁻⁴ eV (6 bound; the 6th, 9.7693 eV, is not in the plan's table but matches the formula) |
 | Harmonic k = 8 | within 2 × 10⁻⁴ eV |
 | V-shaped 10 eV/nm | within 5 × 10⁻⁴ eV (Airy zeros) |
 | Morse D = 5, a = 4 | within 5 × 10⁻⁴ eV, exactly 3 bound |
@@ -145,7 +178,7 @@ Expected values come from formulas or from root-finding of exact equations
 | Hydrogen ℓ = 0 | ground state within 0.025 eV, the next three within 0.005 eV |
 | Hydrogen ℓ = 1 | within 0.002 eV |
 | Double well (1 nm, 10 eV, 1.2 nm apart) | ground-state split 0.0053 eV, shrinking as the wells move apart |
-| Eight wells | a band of 8 levels from 1.303 to 1.411 eV above the bottom, the next at about 4.92 |
+| Eight wells | a band of 8 levels from 1.303 to 1.411 eV, the next at about 4.92 |
 
 Also tested: normalized and orthogonal within 10⁻¹⁰; level n has n − 1
 nodes; quick within 0.01 eV of accurate for the finite and double wells;
@@ -154,6 +187,37 @@ keeps |Ψ|² still and ψ₁ + ψ₂ repeats after h/(E₂ − E₁); probabilit
 within 10⁻¹⁰ up to 10⁷ fs; a 5 eV packet (σ 1.2 nm) passes a 6 eV × 0.2 nm
 barrier with chance 0.276 ± 0.003; 100,000 seeded measurements agree with
 |Ψ|² (chi-squared).
+
+## Levels near the rim (tested)
+
+`tests/test_known_answers.py` compares the number of bound levels with the
+exact count for a finite well, ⌈w·√(2m·depth)/(πħ)⌉, over 87 wells (80
+random widths, depths and masses, plus corner cases), quick and accurate:
+
+- never more levels than exact;
+- every level more than **0.015 eV** below the rim is found, at any mass
+  (measured: levels 0.0119 eV below the rim can be lost, levels 0.0143 eV
+  below are always found). A level closer to the rim than that may be
+  missing, and at most one;
+- a level within about 0.075/m eV of the rim has an energy error up to about
+  0.005 eV; further down the error is below 0.003 eV;
+- the largest errors are in narrow, deep wells for light particles (for
+  example 0.19 nm, 45 eV, 0.1 mₑ): up to 0.027 eV accurate and 0.086 eV
+  quick, because a sharp edge converges slowly in box states;
+- wells with more than about 25 levels can reach the 400-state cap; they
+  are reported as incomplete, never silently short.
+
+## Drawing a potential (`src/drawing.ts`)
+
+A drawing is 160 columns over 4 nm, each with one energy from −10 to 10 eV,
+between hard walls; it starts as a flat floor at 0 eV. A stroke fills every
+column between two pointer samples, so a fast stroke leaves no gaps.
+Smoothing averages neighbours (1-2-1) except across a step of 0.6 eV or
+more, so drawn steps stay sharp. Erase returns columns to the floor.
+`toPoints` turns the columns into the `drawn` potential's points, with a
+repeated x at each step. Undo and Redo keep up to 100 drawings and cover
+strokes, erasing and Clear all. `tests/drawing.test.ts` checks all of
+this, including 200 random strokes that must give valid `drawn` settings.
 
 ## Limits
 
