@@ -1,0 +1,86 @@
+/*
+ * The frame shared by the full-window labs (Stern–Gerlach, Wavefunctions):
+ * a header with the way back and the title, a dotted work area, and a bar
+ * along the bottom. Each lab sets its own rows and adds its own parts.
+ * Every color comes from tokens.css.
+ */
+
+.lab {
+  display: grid;
+  height: 100svh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.lab__header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-7);
+  padding: var(--space-4) var(--gutter);
+  border-bottom: var(--rule) solid var(--line);
+}
+
+.lab__back {
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.lab__back:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.lab__title {
+  font-size: var(--text-lg);
+  font-weight: 580;
+  letter-spacing: -0.01em;
+}
+
+.lab__title:focus {
+  outline: none;
+}
+
+/* Anything at the right end of the header, such as a help button. */
+.lab__header-end {
+  margin-left: auto;
+  align-self: center;
+}
+
+/* A faint grid of holes, like an optical table. */
+.lab-dots {
+  background-image: radial-gradient(circle, var(--line) 1px, transparent 1.4px);
+  background-size: 28px 28px;
+  background-position: center;
+}
+
+/* The bar along the bottom. */
+.lab-bar {
+  padding: var(--space-3) var(--gutter);
+  border-top: var(--rule) solid var(--line);
+  background: var(--panel);
+}
+
+.lab-bar .button {
+  min-height: 2.5rem;
+  padding: var(--space-1) var(--space-3);
+}
+
+.lab-bar .button:disabled {
+  color: var(--muted);
+  border-color: var(--line);
+  cursor: not-allowed;
+}
+
+.lab-bar .button[aria-pressed='true'] {
+  background: var(--line);
+  border-color: var(--text);
+}
+
+@media (max-width: 40rem) {
+  .lab__header {
+    gap: var(--space-4);
+    padding: var(--space-3) var(--gutter);
+  }
+}
