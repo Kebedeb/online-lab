@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { katexPlugin } from './plugins/katex-plugin.ts'
+import { licensesPlugin } from './plugins/licenses-plugin.ts'
 import { pyodidePlugin } from './plugins/pyodide-plugin.ts'
 import { simulationsPlugin } from './plugins/simulations-plugin.ts'
 import { SITE_NAME } from './src/site.ts'
@@ -53,6 +54,7 @@ export default defineConfig({
     simulationsPlugin(),
     katexPlugin(),
     pyodidePlugin(),
+    licensesPlugin(),
     {
       name: 'site-name',
       transformIndexHtml: (html) => html.replaceAll('%SITE_NAME%', SITE_NAME),
