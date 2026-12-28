@@ -44,6 +44,14 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
+      # The NumPy file for Pyodide (web/.cache/), fetched by "npm ci" and
+      # checked against Pyodide's lock file. Kept between runs so a run does
+      # not download it again; the key changes when Pyodide does.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: web/.cache/pyodide
+          key: pyodide-${{ hashFiles('web/package-lock.json') }}
+
       - name: Install packages
         run: npm ci
       - name: Lint
@@ -54,6 +62,20 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+
+      # The Python models' own tests, with the Python and NumPy versions that
+      # Pyodide runs in the browser.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: physics/requirements-test.txt
+      - name: Install Python test packages
+        working-directory: .
+        run: python -m pip install -r physics/requirements-test.txt
+      - name: Python tests
+        working-directory: .
+        run: python -m pytest physics
 
   publish:
     name: Publish
@@ -84,6 +106,14 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
+
+      # The NumPy file for Pyodide (web/.cache/), fetched by "npm ci" and
+      # checked against Pyodide's lock file. Kept between runs so a run does
+      # not download it again; the key changes when Pyodide does.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: web/.cache/pyodide
+          key: pyodide-${{ hashFiles('web/package-lock.json') }}
 
       - name: Install packages
         run: npm ci

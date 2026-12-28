@@ -5,9 +5,11 @@ import { SITE_NAME } from './site'
 import { simulations } from './simulations'
 import { simulationPath } from './simulations/schema'
 import { SimulationPage } from './simulations/SimulationPage'
+import { isTestPath, TestPage, testPageTitle } from './test-pages/TestPage'
 
 function titleFor(route: Route): string {
   if (route.kind === 'home') return SITE_NAME
+  if (isTestPath(route.path)) return `${testPageTitle(route.path)} – ${SITE_NAME}`
   const sim = simulations.find((s) => simulationPath(s) === route.path)
   return `${sim ? sim.name : 'Page not found'} – ${SITE_NAME}`
 }
@@ -34,6 +36,7 @@ export default function App() {
     }
   }, [key, section])
 
+  if (route.kind === 'page' && isTestPath(route.path)) return <TestPage key={key} path={route.path} />
   if (route.kind === 'page') {
     return (
       <SimulationPage

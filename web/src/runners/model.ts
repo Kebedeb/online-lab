@@ -21,3 +21,19 @@ export interface Model<Settings, Results> {
   step(count: number): void
   results(): Results
 }
+
+/**
+ * The second agreement, for a model that answers requests in the background
+ * instead of stepping in front of the page (for example a Python model in a
+ * Web Worker, see ./python/). Every answer arrives later, and an answer can be
+ * skipped when a newer request replaced it.
+ *
+ *   1. ready(): start the model (download, compile, import). Safe to call
+ *      again; after a failure, calling it again retries.
+ *   2. request(input): ask a question; the promise resolves with the answer,
+ *      or with { status: 'skipped' } if a newer request replaced it first.
+ */
+export interface BackgroundModel<Request, Answer> {
+  ready(): Promise<unknown>
+  request(input: Request): Promise<{ status: 'done'; value: Answer } | { status: 'skipped' }>
+}

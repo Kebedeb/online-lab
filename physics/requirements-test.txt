@@ -1,0 +1,4 @@
+# Packages for the Python tests of the physics models (not needed to run the site).
+# NumPy matches the version Pyodide 314.0.8 ships in the browser; update both together.
+numpy==2.4.6
+pytest==9.2.0

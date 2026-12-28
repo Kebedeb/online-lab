@@ -4,3 +4,8 @@
 declare const console: {
   log(...values: unknown[]): void
 }
+
+// A clock for timing tests (in Node and in browsers alike).
+declare const performance: {
+  now(): number
+}

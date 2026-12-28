@@ -35,6 +35,10 @@ npm ci
 
 This downloads everything listed in `web/package-lock.json` into `web/node_modules/`. It takes up to a minute and should end with `found 0 vulnerabilities`.
 
+It also downloads one more file, about 3 MB: NumPy built for Pyodide (the Python that runs inside the browser), from Pyodide's own server at cdn.jsdelivr.net. It is checked against the fingerprint (SHA-256) in Pyodide's lock file and kept in `web/.cache/pyodide/`, so later installs and builds do not download it again. You should see `Downloading numpy-2.4.6-...whl for Pyodide 314.0.8 from ...` the first time. This needs an internet connection the first time; see "Common problems" if it fails. To fetch it again by hand: `npm run fetch:python`.
+
+**You do not need Python installed to run or build the website.** Python is only needed for the Python tests (section 4).
+
 > **Windows:** stop any running website server first (see "Stopping" below). If one is running, `npm ci` fails with `EPERM: operation not permitted` and leaves `node_modules` half deleted. Stop the server and run `npm ci` again; that fixes it.
 
 ## 3. Run the website while you work on it
@@ -125,6 +129,18 @@ If a `sim.json` is wrong, the build stops and names the file and every problem i
 
 A simulation's page is found automatically too: the view for `physics/quantum_mechanics/stern_gerlach` lives in `web/src/views/physics/quantum_mechanics/stern_gerlach/index.tsx`. A simulation without one is still listed, and its page says it has not been built yet.
 
+### The wavefunction test page
+
+Open **<http://localhost:5173/#/test/wavefunctions>** (it is not linked from anywhere). It is a plain page for checking the wavefunction solver, which is Python running in your browser:
+
+1. The line under the title shows the start-up: "Downloading Python: X of Y MB", "Starting Python", "Loading NumPy", "Loading the program", then **Python is ready.** The first time this takes about 6–8 seconds; later visits come from the browser's cache and are faster. If it fails, the line says why and offers **Try again**.
+2. Pick a potential from **Potential** and move its sliders. The upper graph shows the potential (white) and its energy levels (gray; the chosen one amber). While you drag, a quick solve runs; when you let go, an accurate one follows.
+3. **Level** chooses which wavefunction the lower graph shows. **Play ψ₁ + ψ₂** shows the first two levels together moving in time; **Pause** stops it.
+4. Choose **Drawn** and draw a potential with the mouse (or a finger) in the extra box; it is solved as you draw.
+5. **Speed** lists the download, start-up, solve times, the delay from dragging to the result, and the animation time per frame. **Measure solve and animation times** repeats each solve 10 times and reports the middle value.
+
+The home page and the Stern–Gerlach lab never download any of the Python files; only pages that use Python do.
+
 ### Stopping
 
 Press `Ctrl + C` in the terminal where the server is running.
@@ -134,7 +150,7 @@ Press `Ctrl + C` in the terminal where the server is running.
 Run these from `web/` before handing work over. Each should finish without errors.
 
 ```sh
-npm test            # all tests, including the models in physics/; ends with "Tests  141 passed" (the number will grow)
+npm test            # all tests, including the models in physics/; ends with "Tests  162 passed" (the number will grow)
 npm run lint        # code style checks for web/, then physics/ and ee/; no errors when all is well
 npm run typecheck   # TypeScript checks; prints nothing when all is well
 npm run build       # builds the finished site into web/dist/
@@ -152,6 +168,42 @@ npm run test:watch                           # rerun tests each time you save
 The wave tests print the numbers they measured, such as the frequency error and how much the edges reflect. The Stern–Gerlach tests print how far the simulated atoms were from the exact answers, in standard deviations, and how many random benches they built.
 
 Model tests live next to their model (for example `physics/quantum_mechanics/stern_gerlach/tests/`), but are run from `web/`. Those folders have no packages of their own, so their tests use `describe`, `it` and `expect` without importing them.
+
+`npm test` also starts real Python (Pyodide) inside Node for two test files (`*.node.test.ts`): the Python runner's own tests and the wavefunction solver through Pyodide. They use the NumPy file from step 2 and take a few seconds to start.
+
+### The Python tests (wavefunction solver)
+
+These need Python itself. You only need them when you change Python code in `physics/`.
+
+1. Install **Python 3.14** from <https://www.python.org/downloads/> (on Windows tick "Add python.exe to PATH" in the installer). macOS and Linux (untested): the same page, or your package manager. Check in a new terminal: `python --version` (macOS/Linux: `python3 --version`) should print `Python 3.14.x`. 3.14.2 is the version Pyodide uses; any 3.14 should do.
+2. From the **repository root** (not `web/`), make a private Python folder for this project and install the test packages into it:
+
+   ```sh
+   python -m venv .venv
+   ```
+
+   Then activate it:
+   - **Git Bash:** `source .venv/Scripts/activate`
+   - **PowerShell:** `.venv\Scripts\Activate.ps1` (if Windows refuses to run scripts, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once)
+   - **macOS and Linux (untested):** `source .venv/bin/activate`
+
+   Your prompt now starts with `(.venv)`. Install:
+
+   ```sh
+   python -m pip install -r physics/requirements-test.txt
+   ```
+
+   This installs NumPy 2.4.6 (the same version Pyodide runs in the browser) and pytest.
+3. Run the tests, from the repository root:
+
+   ```sh
+   python -m pytest physics                                   # all Python tests; ends with "79 passed"
+   python -m pytest physics/quantum_mechanics/wavefunctions -k barrier   # only tests whose name contains "barrier"
+   ```
+
+   They take about 15 seconds. The folder `.venv/` is ignored by Git. Next time, only activate it (step 2's second command) and run the tests.
+
+`physics/quantum_mechanics/wavefunctions/tests/reference.json` holds the finite well's energies from ordinary Python; the Pyodide test in `npm test` must match them. If you change the solver on purpose, rewrite it with `WRITE_REFERENCE=1 python -m pytest physics/quantum_mechanics/wavefunctions/tests/test_reference.py` (PowerShell: `$env:WRITE_REFERENCE='1'; python -m pytest ...`, then `Remove-Item Env:WRITE_REFERENCE`).
 
 ## 5. View the finished site
 
@@ -178,7 +230,7 @@ GitHub Pages serves the site from a subpath such as `https://<user>.github.io/<r
 
 You do not publish by hand. `.github/workflows/site.yml` does it on GitHub:
 
-- **On a pull request to `main`:** GitHub runs the **Check** job. It runs the same commands as section 4, in this order, on Linux: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`. Nothing is published. The result shows at the bottom of the pull request as a green tick or a red cross. A new push to the pull request stops the older check and starts again.
+- **On a pull request to `main`:** GitHub runs the **Check** job. It runs the same commands as section 4, in this order, on Linux: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, then installs Python 3.14.2 and runs `python -m pytest physics`. The NumPy file for Pyodide is kept between runs (GitHub's cache), so it is only downloaded when the Pyodide version changes. Nothing is published. The result shows at the bottom of the pull request as a green tick or a red cross. A new push to the pull request stops the older check and starts again.
 - **After merging into `main`:** Check runs again on `main`. If it passes, the **Publish** job builds the site for the right subpath (it reads it from GitHub Pages, so renaming the repository still works) and puts it on <https://kebedeb.github.io/online-lab/>. This usually takes a few minutes. If Check fails, nothing is published and the old site stays up.
 - **By hand:** on GitHub, **Actions** → **Site** → **Run workflow**. On `main` this checks and publishes; on another branch it only checks.
 
@@ -208,4 +260,10 @@ To see the reduced-motion behaviour, turn on "reduce motion" in your system sett
 | The wave looks flat and still | It may be paused (the button says **Play**), or your system asks for reduced motion. Press **Play**. |
 | Nothing moves on the Stern–Gerlach page | That is normal: beams are still until you press **Fire one** or **Fire burst**. If your system asks for reduced motion, particles do not travel; only a gentle flash appears at the channel where each one lands. |
 | `'eslint'`, `'tsc'` or `'vitest' is not recognized` although `node_modules` exists | The packages were installed by a different system (for example from WSL or another tool), which leaves no Windows launchers. Run `npm ci` in `web/` from Git Bash or PowerShell. |
+| `npm ci` or the build stops with `Could not download ... numpy-...whl` | The first install needs the internet to fetch NumPy for Pyodide (step 2). Connect and run `npm run fetch:python` in `web/`. |
+| `numpy-...whl does not match Pyodide's lock file, so it was not used.` | The downloaded file is not the one Pyodide expects (a broken download, or a proxy changed it). The bad file has been deleted; run `npm run fetch:python` again. If it keeps happening, do not work around it: tell Biruk. |
+| `NumPy for Pyodide ... is not in web/.cache/...` in `npm test` | Run `npm run fetch:python` in `web/`. |
+| The test page stays on "Downloading Python" or shows an error | Check the connection and press **Try again**. In the browser's developer tools (F12 → Network), the files under `pyodide/` should load from the same address as the site. |
+| `python` is not recognized, or opens the Microsoft Store (Windows) | Install Python from python.org and tick "Add python.exe to PATH"; open a new terminal. Not needed for the website itself. |
+| `No module named pytest` or `No module named numpy` | The project's `.venv` is not active, or the packages are not installed in it. Activate it and run the `pip install` line in section 4. |
 | The development server shows `403 Restricted` for a file | It only reads files in `web/`, `physics/` and `ee/`. A model file anywhere else in the repository is refused on purpose. |
