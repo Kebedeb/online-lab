@@ -30,11 +30,16 @@ def _get(solve_id):
     return sol
 
 
-def _n_states(quality):
+#: Quick solves that need more box states than QUICK to stay within 0.01 eV
+#: of the accurate solve (tests/test_known_answers.py).
+QUICK_FOR = {"several": 150}
+
+
+def _n_states(quality, kind=None):
     if quality in (None, "accurate"):
         return ACCURATE
     if quality == "quick":
-        return QUICK
+        return QUICK_FOR.get(kind, QUICK)
     if isinstance(quality, (int, float)) and quality == int(quality):
         return int(quality)
     raise ValueError('The quality must be "quick", "accurate", or a number of box states.')
@@ -46,7 +51,7 @@ def solve(settings):
     global _next_id
     t0 = time.perf_counter()
     potential = make_potential(settings)
-    sol = _solve(potential, particle_mass(settings), _n_states(settings.get("quality")))
+    sol = _solve(potential, particle_mass(settings), _n_states(settings.get("quality"), potential.kind))
     ms = (time.perf_counter() - t0) * 1000
     sid = _next_id
     _next_id += 1

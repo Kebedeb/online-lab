@@ -70,9 +70,11 @@ which are resolved.
   probability in the outer 1% of the region. For hydrogen only the outer end
   counts, since r = 0 is physical. Levels are counted from the lowest and
   stop at the first that is not bound.
-- **Resolved**: kinetic energy below (ħ²/2m)(N π / 4L)², i.e. a wavenumber
-  at most a quarter of the highest box state's. A packet that needs higher
-  levels is reported as partly unresolved.
+- **Resolved**: kinetic energy below (ħ²/2m)(N π / 2L)², i.e. a wavenumber
+  at most half the highest box state's. A packet that needs higher levels is
+  reported as partly unresolved. On a 5 eV packet meeting a sharp barrier,
+  "almost nothing unresolved" coincides with a chance of passing within
+  0.003 of exact (tested).
 - **Signs**: each level's first sizeable lobe from the left is positive, so a
   level does not flip sign while a slider moves.
 
@@ -158,11 +160,13 @@ barrier with chance 0.276 ± 0.003; 100,000 seeded measurements agree with
 - **Eight wells, quick**: the lowest band is within 0.01 eV of accurate, but
   higher levels are off by up to 0.034 eV with 100 states. Quick is only for
   dragging; accurate follows when the slider is let go.
-- **Packets need many box states.** A packet's energy must be well inside
-  what the box states describe. The barrier test needs 600 states over a
-  36 nm region; with 200 states over a wide region most of a 5 eV packet is
-  unresolved, and the state says so. The moving-particle tab (step 4) has to
-  choose N from the packet's energy and the region's size.
+- **Packets need enough box states for their region.** The highest box
+  state's wavenumber is Nπ/L, so the number needed grows with the region's
+  length L, which for open potentials is three times the view's width. A
+  5 eV electron (11.5 /nm) needs about 200 states over 24 nm, but cannot be
+  held at all by 200 states over 60 nm (a ±10 nm view). The state reports
+  both cases (`unrepresented`, `unresolved`). The moving-particle tab
+  (step 4) has to choose N from the packet's energy and the region's size.
 - **Hydrogen** uses a region of 3 nm by default: wider regions spread the
   200 box states too thinly near r = 0 for the ground state (at 4 nm its
   error is 0.055 eV). Only levels that fit inside the region are bound.

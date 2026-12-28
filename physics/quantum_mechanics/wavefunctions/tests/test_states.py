@@ -78,8 +78,7 @@ def test_packet_meets_a_barrier():
     """5 eV, 1.2 nm wide (standard deviation of |Psi|^2), barrier 6 eV high and 0.2 nm wide."""
     want = exact.packet_transmission(5.0, 1.2, 6.0, 0.2)
     assert want == pytest.approx(0.276, abs=0.001)
-    # 600 box states: the chance settles only once the box states reach about
-    # four times the packet's wavenumber (see solver.RESOLVED_SHARE).
+    # 600 box states over 36 nm: well beyond what is needed (see the next test).
     sol = solve(make_potential({"kind": "barrier", "height": 6.0, "width": 0.2, "view": 6.0}), n_states=600)
     st = states.packet(sol, {"x": -4.0, "width": 1.2, "energy": 5.0, "direction": 1})
     assert st.unrepresented < 1e-6 and st.unresolved < 1e-3
@@ -93,11 +92,37 @@ def test_packet_meets_a_barrier():
     assert passed + reflected == pytest.approx(1.0, abs=1e-3)
 
 
+@pytest.mark.parametrize("n_states, good", [(150, False), (200, True), (300, True), (400, True)])
+def test_unresolved_share_tells_whether_the_barrier_result_is_right(n_states, good):
+    """A 24 nm region (view 4 nm, the same distance again on each side), the
+    packet starting at -7 nm, read after 10 fs: an independent check of the
+    same method found 0.274 with 300 box states. Whenever the state reports
+    almost nothing unresolved, the chance of passing is within 0.003 of exact;
+    when it is wrong, the state says so."""
+    want = exact.packet_transmission(5.0, 1.2, 6.0, 0.2)
+    sol = solve(make_potential({"kind": "barrier", "height": 6.0, "width": 0.2, "view": 4.0}), n_states=n_states)
+    assert sol.region == (-12.0, 12.0)
+    st = states.packet(sol, {"x": -7.0, "width": 1.2, "energy": 5.0, "direction": 1})
+    passed = states.probability_between(sol, st.c, 10.0, 0.1, sol.region[1])
+    if good:
+        assert st.unresolved < 1e-3
+        assert passed == pytest.approx(want, abs=0.003)
+    else:
+        assert st.unresolved > 0.5
+        assert abs(passed - want) > 0.005
+    if n_states == 300:
+        assert passed == pytest.approx(0.274, abs=0.001)
+
+
 def test_too_few_box_states_are_reported():
-    """With 200 box states over this region the packet is beyond what they hold."""
+    """A view of +-10 nm makes a 60 nm region (the view's width again on each
+    side). 200 box states there reach only 10.5 /nm, below the 11.5 /nm of a
+    5 eV electron, so the packet cannot be held at all. (The step 1 report
+    called this "200 states over a 20 nm region": it is 60 nm.)"""
     sol = solve(make_potential({"kind": "barrier", "height": 6.0, "width": 0.2, "view": 10.0}), n_states=200)
+    assert sol.region == (-30.0, 30.0)
     st = states.packet(sol, {"x": -6.0, "width": 1.2, "energy": 5.0, "direction": 1})
-    assert st.unrepresented > 0.5 or st.unresolved > 0.5
+    assert st.unrepresented > 0.9
 
 
 def test_two_packets_interfere():
