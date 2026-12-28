@@ -3,6 +3,7 @@
 .claude/settings.local.json
 skills-*.json
 CLAUDE.md
+docs/quantum-lab-plan.md
 
 # Local task report (see CLAUDE.md)
 report.md
@@ -38,6 +39,8 @@ dist-ssr/
 .vite/
 *.tsbuildinfo
 coverage/
+# Downloaded Python package files (NumPy for Pyodide), see web/plugins/pyodide-files.ts
+web/.cache/
 
 # Python (physics/)
 __pycache__/

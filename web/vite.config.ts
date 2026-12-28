@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { katexPlugin } from './plugins/katex-plugin.ts'
+import { pyodidePlugin } from './plugins/pyodide-plugin.ts'
 import { simulationsPlugin } from './plugins/simulations-plugin.ts'
 import { SITE_NAME } from './src/site.ts'
 
@@ -37,6 +38,9 @@ export default defineConfig({
       '@ee': resolve(REPO, 'ee'),
     },
   },
+  // Pyodide is loaded as plain files from <base>pyodide/ (see
+  // plugins/pyodide-plugin.ts), never bundled.
+  optimizeDeps: { exclude: ['pyodide'] },
   server: {
     // Models live outside web/. Let the dev server read them, and nothing
     // else in the repository (setting this replaces Vite's default).
@@ -48,6 +52,7 @@ export default defineConfig({
     react(),
     simulationsPlugin(),
     katexPlugin(),
+    pyodidePlugin(),
     {
       name: 'site-name',
       transformIndexHtml: (html) => html.replaceAll('%SITE_NAME%', SITE_NAME),
