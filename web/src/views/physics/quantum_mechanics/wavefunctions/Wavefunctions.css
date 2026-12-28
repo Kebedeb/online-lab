@@ -1,0 +1,501 @@
+/*
+ * The Wavefunctions lab. The frame (header, dotted work area, bottom bar) is
+ * shared with the other labs in common/Lab.css. On a computer it fills the
+ * window exactly: graphs on the left take most of the space, the panel sits
+ * on the right. Only the curves glow (drawn on canvas). Every color comes
+ * from tokens.css.
+ */
+
+.wf-lab {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  position: relative;
+}
+
+.wf-lab__work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 19rem;
+  min-height: 0;
+}
+
+/* ---- Graphs ---- */
+
+.wf-graphs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  padding: var(--space-3) var(--space-4) var(--space-2) var(--space-3);
+}
+
+.wf-graph {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.wf-graph--energy {
+  flex: 1.15 1 0;
+}
+
+.wf-graph--density,
+.wf-graph--wave {
+  flex: 1 1 0;
+}
+
+/* In Both, the energy graph gives up some room; all three stay readable. */
+.wf-lab--both .wf-graph--energy {
+  flex: 1 1 0;
+}
+
+.wf-lab--both .wf-graph--density,
+.wf-lab--both .wf-graph--wave {
+  flex: 0.8 1 0;
+}
+
+.wf-graph__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-5);
+  padding-left: 76px; /* lines up with the plot area */
+  margin-bottom: var(--space-1);
+}
+
+.wf-graph__title {
+  font-size: var(--text-base);
+  font-weight: 560;
+}
+
+.wf-plot {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.wf-plot__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+
+.wf-plot__canvas:focus {
+  outline: none;
+}
+
+.wf-plot__canvas:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.wf-graph__empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+/* The values at the pointer line. */
+.wf-readout {
+  position: absolute;
+  top: var(--space-2);
+  margin: 0;
+  padding: 2px var(--space-2);
+  background: var(--bg);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ---- Legends ---- */
+
+.wf-legend,
+.wf-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.wf-legend__item,
+.wf-part {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.wf-legend__sample {
+  flex: none;
+  overflow: visible;
+}
+
+.wf-part {
+  cursor: pointer;
+  color: var(--text);
+}
+
+.wf-part input {
+  margin: 0;
+  accent-color: var(--text);
+}
+
+.wf-part:has(input:not(:checked)) {
+  color: var(--muted);
+}
+
+.wf-part:has(input:not(:checked)) .wf-legend__sample,
+.wf-part:has(input:not(:checked)) .wf-phase-key__wheel {
+  opacity: 0.35;
+}
+
+/* The round color key for the phase: the same four colors as the graph. */
+.wf-phase-key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.wf-phase-key__wheel {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: conic-gradient(from 90deg, var(--q2), var(--q1), var(--q3), var(--q5), var(--q2));
+}
+
+/* ---- The view switch ---- */
+
+.wf-switch {
+  display: flex;
+  padding-left: 76px;
+}
+
+.wf-segmented {
+  display: inline-flex;
+  border: var(--rule) solid var(--control);
+  border-radius: var(--radius);
+}
+
+.wf-segmented__option {
+  min-height: 2.25rem;
+  padding: var(--space-1) var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 520;
+  cursor: pointer;
+}
+
+.wf-segmented__option + .wf-segmented__option {
+  border-left: var(--rule) solid var(--control);
+}
+
+.wf-segmented__option:hover {
+  color: var(--text);
+}
+
+.wf-segmented__option[aria-checked='true'] {
+  background: var(--text);
+  color: var(--bg);
+}
+
+/* ---- The panel ---- */
+
+.wf-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-height: 0;
+  padding: var(--space-4) var(--space-5);
+  border-left: var(--rule) solid var(--line);
+  background: var(--panel);
+  overflow-y: auto;
+}
+
+.wf-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.wf-section__title {
+  font-size: var(--text-base);
+  font-weight: 560;
+  padding-bottom: var(--space-1);
+  border-bottom: var(--rule) solid var(--line);
+}
+
+.wf-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8.5rem;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.wf-field__label {
+  color: var(--muted);
+}
+
+.wf-select,
+.wf-number {
+  min-height: 2.25rem;
+  border: var(--rule) solid var(--control);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+}
+
+.wf-select {
+  padding: 0 var(--space-2);
+  font: inherit;
+}
+
+.wf-field .wf-select {
+  width: 100%;
+}
+
+.wf-section > .wf-field:first-of-type {
+  grid-template-columns: 1fr;
+}
+
+.wf-number {
+  display: flex;
+  align-items: center;
+  padding-right: var(--space-2);
+}
+
+.wf-number:focus-within {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.wf-number__input {
+  width: 100%;
+  min-width: 0;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: transparent;
+  text-align: right;
+}
+
+.wf-number__input:focus {
+  outline: none;
+}
+
+.wf-number__unit {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  min-width: 2.6rem;
+}
+
+.wf-stepper {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.wf-stepper__arrow.button {
+  min-height: 2.25rem;
+  min-width: 2.25rem;
+  justify-content: center;
+  padding: 0;
+  font-size: var(--text-md);
+}
+
+.wf-stepper__arrow.button:disabled {
+  color: var(--line);
+  border-color: var(--line);
+  cursor: not-allowed;
+}
+
+.wf-stepper__value {
+  min-width: 4.5rem;
+  text-align: center;
+}
+
+.wf-values {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.wf-values div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.wf-values dt {
+  color: var(--muted);
+}
+
+.wf-values dd {
+  margin: 0;
+}
+
+.wf-values--stale dd {
+  color: var(--muted);
+}
+
+.wf-muted {
+  color: var(--muted);
+}
+
+.wf-status {
+  margin-top: auto;
+  font-size: var(--text-sm);
+}
+
+.wf-status--failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--rule) solid var(--q3);
+  border-radius: var(--radius);
+}
+
+/* ---- The bar ---- */
+
+.wf-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.wf-play.button {
+  min-width: 7rem;
+  justify-content: center;
+}
+
+.wf-play__icon {
+  font-size: 0.8em;
+}
+
+.wf-speed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+}
+
+.wf-rate {
+  color: var(--muted);
+}
+
+.wf-time {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.wf-time .reading {
+  display: inline-block;
+  min-width: 6.5rem;
+  color: var(--text);
+  text-align: right;
+}
+
+/* ---- Help ---- */
+
+.wf-help-button.button {
+  min-height: 2.25rem;
+  min-width: 2.25rem;
+  justify-content: center;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.wf-help {
+  position: absolute;
+  top: 4rem;
+  right: var(--gutter);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  max-width: 26rem;
+  padding: var(--space-4) var(--space-5);
+  background: var(--panel);
+  border: var(--rule) solid var(--control);
+  border-radius: var(--radius);
+}
+
+.wf-help:focus {
+  outline: none;
+}
+
+.wf-help ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: 1.1em;
+}
+
+/* ---- Phone: graphs, then playback, then the panel; the page scrolls. ---- */
+
+@media (max-width: 40rem) {
+  .wf-lab {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+    grid-template-rows: auto auto auto;
+  }
+
+  .wf-lab__work {
+    display: contents;
+  }
+
+  .wf-graphs {
+    order: 1;
+    height: 34rem;
+    padding: var(--space-2);
+  }
+
+  .wf-lab--both .wf-graphs {
+    height: 44rem;
+  }
+
+  .wf-bar {
+    order: 2;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .wf-panel {
+    order: 3;
+    border-left: 0;
+    border-top: var(--rule) solid var(--line);
+  }
+
+  .wf-graph__head,
+  .wf-switch {
+    padding-left: var(--space-2);
+  }
+
+  .wf-rate {
+    font-size: var(--text-sm);
+  }
+
+  .wf-time {
+    margin-left: 0;
+  }
+}
