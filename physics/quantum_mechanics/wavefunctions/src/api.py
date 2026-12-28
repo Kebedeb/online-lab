@@ -15,7 +15,7 @@ import numpy as np
 
 import states
 from potentials import make_potential, particle_mass
-from solver import ACCURATE, QUICK, solve as _solve
+from solver import ACCURATE, ACCURATE_MOST, QUICK, QUICK_MOST, solve as _solve, states_for
 
 KEEP = 8
 _solutions = OrderedDict()
@@ -35,11 +35,16 @@ def _get(solve_id):
 QUICK_FOR = {"several": 150}
 
 
-def _n_states(quality, kind=None):
+def _n_states(quality, potential=None, mass=1.0):
+    """Box states for a quality. Quick and accurate grow for wells with more
+    levels than their usual number can resolve (solver.states_for); a number
+    is used as it is."""
     if quality in (None, "accurate"):
-        return ACCURATE
+        return ACCURATE if potential is None else states_for(potential, mass, ACCURATE, ACCURATE_MOST)
     if quality == "quick":
-        return QUICK_FOR.get(kind, QUICK)
+        if potential is None:
+            return QUICK
+        return states_for(potential, mass, QUICK_FOR.get(potential.kind, QUICK), QUICK_MOST)
     if isinstance(quality, (int, float)) and quality == int(quality):
         return int(quality)
     raise ValueError('The quality must be "quick", "accurate", or a number of box states.')
@@ -51,7 +56,8 @@ def solve(settings):
     global _next_id
     t0 = time.perf_counter()
     potential = make_potential(settings)
-    sol = _solve(potential, particle_mass(settings), _n_states(settings.get("quality"), potential.kind))
+    mass = particle_mass(settings)
+    sol = _solve(potential, mass, _n_states(settings.get("quality"), potential, mass))
     ms = (time.perf_counter() - t0) * 1000
     sid = _next_id
     _next_id += 1
@@ -69,6 +75,7 @@ def solve(settings):
         "psi": sol.psi,
         "bound": int(np.sum(sol.bound)),
         "resolved": sol.resolved,
+        "complete": bool(sol.complete),
         "region": list(p.region),
         "view": list(p.view),
         "limit": None if p.limit is None or not np.isfinite(p.limit) else float(p.limit),

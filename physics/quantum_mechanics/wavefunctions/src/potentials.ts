@@ -76,12 +76,15 @@ function num(s: Settings, id: string): number {
   return spec.default
 }
 const box = (x: number, lo: number, hi: number) => (x >= lo && x < hi ? 1 : 0)
+/** Room between a well and the walls: as potentials.py's _margin (the guarantee is explained there). */
+const wellMargin = (w: number, m: number) => Math.max(w, 1.5 / Math.sqrt(m))
 
 function wells(centers: number[], w: number, d: number) {
   const half = w / 2
   const jumps = centers.flatMap((c) => [c - half, c + half])
   const V = (x: number) => {
-    let v = 0
+    // Floors at 0 eV, the surroundings at d.
+    let v = d
     for (const c of centers) v -= d * box(x, c - half, c + half)
     return v
   }
@@ -102,14 +105,14 @@ export function shape(s: Settings): Shape {
       const w = num(s, 'width')
       const d = num(s, 'depth')
       const half = w / 2
-      const margin = Math.max(1.5, w)
+      const margin = wellMargin(w, m)
       return {
         kind: s.kind,
-        V: (x) => -d * box(x, -half, half),
+        V: (x) => d - d * box(x, -half, half),
         region: [-half - margin, half + margin],
         view: [-half - 0.6 * margin, half + 0.6 * margin],
         jumps: [-half, half],
-        limit: 0,
+        limit: d,
         walls: false,
         radial: false,
       }
@@ -120,14 +123,16 @@ export function shape(s: Settings): Shape {
       const d2 = num(s, 'depth_right')
       const half = w / 2
       const xs = -half + num(s, 'step_at') * w
-      const margin = Math.max(1.5, w)
+      const margin = wellMargin(w, m)
+      // Measured from the deeper part's floor.
+      const top = Math.max(d1, d2)
       return {
         kind: s.kind,
-        V: (x) => -d1 * box(x, -half, xs) - d2 * box(x, xs, half),
+        V: (x) => top - d1 * box(x, -half, xs) - d2 * box(x, xs, half),
         region: [-half - margin, half + margin],
         view: [-half - 0.6 * margin, half + 0.6 * margin],
         jumps: [-half, xs, half],
-        limit: 0,
+        limit: top,
         walls: false,
         radial: false,
       }
@@ -172,10 +177,11 @@ export function shape(s: Settings): Shape {
     case 'double': {
       const w = num(s, 'width')
       const sep = num(s, 'separation')
-      const { V, jumps } = wells([-sep / 2, sep / 2], w, num(s, 'depth'))
+      const d = num(s, 'depth')
+      const { V, jumps } = wells([-sep / 2, sep / 2], w, d)
       const edge = sep / 2 + w / 2
-      const margin = Math.max(1.5, w)
-      return { kind: s.kind, V, region: [-edge - margin, edge + margin], view: [-edge - 0.6 * margin, edge + 0.6 * margin], jumps, limit: 0, walls: false, radial: false }
+      const margin = wellMargin(w, m)
+      return { kind: s.kind, V, region: [-edge - margin, edge + margin], view: [-edge - 0.6 * margin, edge + 0.6 * margin], jumps, limit: d, walls: false, radial: false }
     }
     case 'several': {
       const n = num(s, 'count')
@@ -183,11 +189,13 @@ export function shape(s: Settings): Shape {
       const sp = num(s, 'spacing')
       const F = num(s, 'field')
       const centers = Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * sp)
-      const { V: Vw, jumps } = wells(centers, w, num(s, 'depth'))
+      const d = num(s, 'depth')
+      const { V: Vw, jumps } = wells(centers, w, d)
       const edge = centers[n - 1] + w / 2
-      const margin = Math.max(1.5, w)
+      const margin = wellMargin(w, m)
       const region: [number, number] = [-edge - margin, edge + margin]
-      const limit = F === 0 ? 0 : Math.min(F * region[0], F * region[1])
+      // The floor at the center (x = 0) is 0 eV.
+      const limit = F === 0 ? d : d + Math.min(F * region[0], F * region[1])
       return { kind: s.kind, V: (x) => Vw(x) + F * x, region, view: [-edge - 0.6 * margin, edge + 0.6 * margin], jumps, limit, walls: false, radial: false }
     }
     case 'hydrogen': {

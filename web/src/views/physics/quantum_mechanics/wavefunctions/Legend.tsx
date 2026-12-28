@@ -15,12 +15,13 @@ export interface LegendItem {
   dim?: boolean
 }
 
-const DASHES: Record<LineStyle, string | undefined> = { solid: undefined, dashed: '7 5', dotted: '1.5 4' }
+// The same patterns as the graphs (draw.ts DASH).
+const DASHES: Record<LineStyle, string | undefined> = { solid: undefined, dashed: '8 6', dotted: '0.5 6' }
 
 export function LineSample({ item }: { item: LegendItem }) {
   const stroke = `var(${item.color})`
   return (
-    <svg className="wf-legend__sample" width="30" height="14" viewBox="0 0 30 14" aria-hidden="true">
+    <svg className="wf-legend__sample" width="30" height="14" viewBox="0 0 30 14" aria-hidden="true" overflow="visible">
       {item.hatched ? (
         <>
           <rect x="1" y="1" width="28" height="12" fill={stroke} opacity="0.5" />
@@ -30,7 +31,19 @@ export function LineSample({ item }: { item: LegendItem }) {
         <rect x="1" y="1" width="28" height="12" fill={stroke} opacity="0.35" />
       ) : (
         <>
-          {item.glow && <line x1="2" y1="7" x2="28" y2="7" stroke={stroke} strokeWidth={(item.width ?? 2) + 6} opacity="0.18" />}
+          {item.glow && (
+            <line
+              x1="2"
+              y1="7"
+              x2="28"
+              y2="7"
+              stroke={stroke}
+              strokeWidth={(item.width ?? 2) + (item.style === 'dotted' ? 2.5 : item.style === 'dashed' ? 3.5 : 6)}
+              strokeDasharray={DASHES[item.style ?? 'solid']}
+              strokeLinecap={item.style === 'dotted' ? 'round' : 'butt'}
+              opacity={item.style && item.style !== 'solid' ? 0.3 : 0.18}
+            />
+          )}
           <line
             x1="2"
             y1="7"

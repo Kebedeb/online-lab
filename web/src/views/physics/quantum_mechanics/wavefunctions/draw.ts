@@ -42,7 +42,7 @@ export function readPalette(el: Element = document.documentElement): Palette {
 
 /** Line styles, the same in the graphs and in their legends. */
 export type LineStyle = 'solid' | 'dashed' | 'dotted'
-export const DASH: Record<LineStyle, number[]> = { solid: [], dashed: [7, 5], dotted: [1.5, 4] }
+export const DASH: Record<LineStyle, number[]> = { solid: [], dashed: [8, 6], dotted: [0.5, 6] }
 
 /** Where the plot area sits in its canvas, and the mapping from data to pixels. */
 export interface Frame {
@@ -63,13 +63,20 @@ export interface Frame {
   yAt: (py: number) => number
 }
 
-/** The space for the y-axis numbers and title: the same in every graph, so their x axes line up. */
-export const PAD_LEFT = 76
-export const PAD_RIGHT = 16
+/**
+ * The space for the y-axis numbers and title, and on the right: the same in
+ * every graph of one screen, so their x axes line up. Narrow screens (phones)
+ * get a smaller gutter on the left and room on the right for short level
+ * names, so labels never cover the graph.
+ */
+export const NARROW = 560
+export function pads(width: number): { left: number; right: number } {
+  return width < NARROW ? { left: 50, right: 46 } : { left: 76, right: 16 }
+}
 
 export function makeFrame(width: number, height: number, x: [number, number], y: [number, number], padBottom: number, padTop = 8): Frame {
-  const left = PAD_LEFT
-  const right = width - PAD_RIGHT
+  const { left, right: padRight } = pads(width)
+  const right = width - padRight
   const top = padTop
   const bottom = height - padBottom
   const [x0, x1] = x
@@ -151,19 +158,22 @@ export function curve(ctx: CanvasRenderingContext2D, f: Frame, xs: ArrayLike<num
   ctx.lineJoin = 'round'
   ctx.lineCap = s.style === 'dotted' ? 'round' : 'butt'
   trace(ctx, f, xs, ys, clampY)
+  const style = s.style ?? 'solid'
   const width = s.width ?? 2
   const alpha = s.alpha ?? 1
+  // The glow follows the dashes and dots, so the line styles stay easy to tell apart.
+  ctx.setLineDash(DASH[style])
   if (s.glow) {
-    ctx.setLineDash([])
     ctx.strokeStyle = s.color
-    ctx.globalAlpha = 0.16 * alpha
-    ctx.lineWidth = width + 7
-    ctx.stroke()
-    ctx.globalAlpha = 0.22 * alpha
-    ctx.lineWidth = width + 3
+    if (style === 'solid') {
+      ctx.globalAlpha = 0.16 * alpha
+      ctx.lineWidth = width + 7
+      ctx.stroke()
+    }
+    ctx.globalAlpha = (style === 'solid' ? 0.22 : 0.3) * alpha
+    ctx.lineWidth = width + (style === 'dotted' ? 2.5 : 3.5)
     ctx.stroke()
   }
-  ctx.setLineDash(DASH[s.style ?? 'solid'])
   ctx.globalAlpha = alpha
   ctx.strokeStyle = s.color
   ctx.lineWidth = width
@@ -230,6 +240,8 @@ export function wall(ctx: CanvasRenderingContext2D, f: Frame, x: number, color: 
 export interface AxisText {
   /** The y-axis title, written upright along the left edge. */
   y: string
+  /** A shorter y title (symbol and unit) for graphs too short for `y`, even on two lines. */
+  yShort?: string
   /** The x-axis title; omitted for a graph whose x axis is shown by the one below it. */
   x?: string
   /** Draw x numbers under this graph. */
@@ -242,7 +254,8 @@ export function axes(ctx: CanvasRenderingContext2D, f: Frame, p: Palette, text: 
   ctx.strokeStyle = p.line
   ctx.lineWidth = 1
   ctx.strokeRect(f.left + 0.5, f.top + 0.5, f.right - f.left - 1, f.bottom - f.top - 1)
-  ctx.font = `13px ${p.mono}`
+  const narrow = f.width < NARROW
+  ctx.font = `${narrow ? 12 : 13}px ${p.mono}`
   ctx.fillStyle = p.muted
   // y numbers
   const yt = ticks(f.y0, f.y1, Math.max(2, Math.round((f.bottom - f.top) / 55)))
@@ -284,19 +297,36 @@ export function axes(ctx: CanvasRenderingContext2D, f: Frame, p: Palette, text: 
     }
   }
   // titles
-  ctx.font = `14px ${p.sans}`
+  ctx.font = `${narrow ? 13 : 14}px ${p.sans}`
   ctx.fillStyle = p.muted
   if (text.x) {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'bottom'
     ctx.fillText(text.x, (f.left + f.right) / 2, f.height - 2)
   }
-  ctx.translate(16, (f.top + f.bottom) / 2)
+  // The y title runs up the left edge. When it does not fit, it wraps onto a
+  // second line rather than being squeezed.
+  const room = f.bottom - f.top
+  const fit = (t: string) => (ctx.measureText(t).width <= room ? [t] : wrap(t))
+  const fits = (ls: string[]) => ls.every((l) => ctx.measureText(l).width <= room)
+  let lines = fit(text.y)
+  if (!fits(lines) && text.yShort) lines = fit(text.yShort)
+  ctx.translate(narrow ? 11 : 13, (f.top + f.bottom) / 2)
   ctx.rotate(-Math.PI / 2)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText(text.y, 0, 0, f.bottom - f.top)
+  lines.forEach((line, i) => ctx.fillText(line, 0, (i - (lines.length - 1) / 2) * 15, room))
   ctx.restore()
+}
+
+/** Splits an axis title into two lines: before its unit in brackets, or at the middle space. */
+function wrap(title: string): string[] {
+  const bracket = title.lastIndexOf(' (')
+  if (bracket > 0) return [title.slice(0, bracket), title.slice(bracket + 1)]
+  const spaces = [...title.matchAll(/ /g)].map((m) => m.index)
+  if (spaces.length === 0) return [title]
+  const mid = spaces.reduce((a, b) => (Math.abs(b - title.length / 2) < Math.abs(a - title.length / 2) ? b : a))
+  return [title.slice(0, mid), title.slice(mid + 1)]
 }
 
 /** The pointer line through a graph. */

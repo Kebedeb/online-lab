@@ -15,7 +15,21 @@ knows:
   limit is the potential at the region's ends.
 - walls: True when the region's ends are part of the physics (infinite well,
   a drawn potential). Otherwise they are only there to keep the
-  calculation finite, and levels that reach them are not counted as bound.
+  calculation finite.
+- threshold: True when `limit` is where the continuum really begins: far
+  from the wells, on every side that is open, the potential settles at or
+  above it. Then every level the solver finds below the limit is a real
+  bound level, because hard walls can only raise energies (see
+  solver.bound_levels), so none is thrown away. When False (hydrogen,
+  rising potentials, wells tilted by a field), levels that reach the walls
+  are not counted as bound.
+
+Energies of the finite, stepped, double and several wells are measured from
+the well's floor: the floor is 0 eV and the surroundings are at +depth (for a
+stepped well, the deeper part's floor is 0; with a field, the floor at the
+center, x = 0, is 0). Hydrogen, Morse and Pöschl–Teller keep their usual
+zero. Moving the zero only adds a constant to every energy: level spacings,
+wavefunctions and the number of levels stay the same.
 
 Sizes are limited to ranges the solver handles well with 100 to 200 box
 states. A setting outside its range raises ValueError with a plain message.
@@ -39,6 +53,8 @@ class Potential:
     walls: bool = False
     #: For hydrogen: position is the distance from the nucleus.
     radial: bool = False
+    #: The limit is where the continuum begins (see the module notes).
+    threshold: bool = False
 
 
 def _get(settings, name, default, low, high, label, unit=""):
@@ -82,22 +98,34 @@ def infinite_well(s):
     )
 
 
-def finite_well(s):
+def _margin(w, mass):
+    """Room between a well and the region's walls (nm): the wider of the well
+    and 1.5 nm / sqrt(mass). A level e below the rim decays as exp(-kappa x)
+    with kappa = sqrt(e m) / sqrt(hbar^2/2m_e); it is still found while kappa
+    times the margin is above about 0.9 (tests/test_known_answers.py), and
+    scaling the margin with 1/sqrt(m) makes that the same e for every mass:
+    every level more than 0.015 eV below the rim is found. Heavy particles
+    also get a smaller region, which keeps their deep levels accurate."""
+    return max(w, 1.5 / np.sqrt(mass))
+
+
+def finite_well(s, mass=1.0):
     w = _get(s, "width", 1.0, 0.1, 10.0, "The width", "nm")
     d = _get(s, "depth", 10.0, 0.1, 50.0, "The depth", "eV")
     half = w / 2
-    margin = max(1.5, w)
+    margin = _margin(w, mass)
     return Potential(
         "finite",
-        lambda x: -d * _box(x, -half, half),
+        lambda x: d - d * _box(x, -half, half),
         region=(-half - margin, half + margin),
         view=(-half - 0.6 * margin, half + 0.6 * margin),
         jumps=[-half, half],
-        limit=0.0,
+        limit=d,
+        threshold=True,
     )
 
 
-def stepped_well(s):
+def stepped_well(s, mass=1.0):
     w = _get(s, "width", 2.0, 0.2, 10.0, "The width", "nm")
     d1 = _get(s, "depth_left", 10.0, 0.0, 50.0, "The depth of the left part", "eV")
     d2 = _get(s, "depth_right", 5.0, 0.0, 50.0, "The depth of the right part", "eV")
@@ -106,10 +134,12 @@ def stepped_well(s):
         raise ValueError("At least one part of the stepped well must be 0.1 eV deep or more.")
     half = w / 2
     xs = -half + f * w
-    margin = max(1.5, w)
+    margin = _margin(w, mass)
+
+    top = max(d1, d2)
 
     def V(x):
-        return -d1 * _box(x, -half, xs) - d2 * _box(x, xs, half)
+        return top - d1 * _box(x, -half, xs) - d2 * _box(x, xs, half)
 
     return Potential(
         "stepped",
@@ -117,7 +147,8 @@ def stepped_well(s):
         region=(-half - margin, half + margin),
         view=(-half - 0.6 * margin, half + 0.6 * margin),
         jumps=[-half, xs, half],
-        limit=0.0,
+        limit=top,
+        threshold=True,
     )
 
 
@@ -163,6 +194,7 @@ def morse(s, mass):
         region=(left, right),
         view=(left, min(right, 6.0 / a)),
         limit=D,
+        threshold=True,
     )
 
 
@@ -177,17 +209,19 @@ def poschl_teller(s, mass):
         region=(-h, h),
         view=(-min(h, 4.0 / a), min(h, 4.0 / a)),
         limit=0.0,
+        threshold=True,
     )
 
 
 def _wells(centers, w, d):
+    """Wells of depth d with their floors at 0 eV (the surroundings at d)."""
     half = w / 2
     jumps = []
     for c in centers:
         jumps += [c - half, c + half]
 
     def V(x):
-        out = np.zeros_like(x, dtype=float)
+        out = np.full_like(x, d, dtype=float)
         for c in centers:
             out -= d * _box(x, c - half, c + half)
         return out
@@ -195,7 +229,7 @@ def _wells(centers, w, d):
     return V, jumps
 
 
-def double_well(s):
+def double_well(s, mass=1.0):
     w = _get(s, "width", 1.0, 0.1, 5.0, "The width of each well", "nm")
     d = _get(s, "depth", 10.0, 0.1, 50.0, "The depth", "eV")
     sep = _get(s, "separation", 1.2, 0.1, 10.0, "The distance between the centers", "nm")
@@ -203,18 +237,19 @@ def double_well(s):
         raise ValueError("The wells would overlap: the distance between their centers must be at least their width.")
     V, jumps = _wells([-sep / 2, sep / 2], w, d)
     edge = sep / 2 + w / 2
-    margin = max(1.5, w)
+    margin = _margin(w, mass)
     return Potential(
         "double",
         V,
         region=(-edge - margin, edge + margin),
         view=(-edge - 0.6 * margin, edge + 0.6 * margin),
         jumps=jumps,
-        limit=0.0,
+        limit=d,
+        threshold=True,
     )
 
 
-def several_wells(s):
+def several_wells(s, mass=1.0):
     n = _get_int(s, "count", 4, 1, 8, "The number of wells")
     w = _get(s, "width", 0.4, 0.1, 3.0, "The width of each well", "nm")
     d = _get(s, "depth", 10.0, 0.1, 50.0, "The depth", "eV")
@@ -225,10 +260,11 @@ def several_wells(s):
     centers = [(i - (n - 1) / 2) * sp for i in range(n)]
     Vw, jumps = _wells(centers, w, d)
     edge = centers[-1] + w / 2
-    margin = max(1.5, w)
+    margin = _margin(w, mass)
     region = (-edge - margin, edge + margin)
-    # The field tilts everything: V = F x.
-    limit = 0.0 if F == 0 else min(F * region[0], F * region[1])
+    # The field tilts everything about the center: V = wells + F x, so the
+    # floor at x = 0 stays at 0 eV.
+    limit = d if F == 0 else d + min(F * region[0], F * region[1])
     return Potential(
         "several",
         lambda x: Vw(x) + F * x,
@@ -236,6 +272,7 @@ def several_wells(s):
         view=(-edge - 0.6 * margin, edge + 0.6 * margin),
         jumps=jumps,
         limit=limit,
+        threshold=F == 0,
     )
 
 
@@ -347,10 +384,6 @@ def drawn(s):
 
 _PLAIN = {
     "infinite": infinite_well,
-    "finite": finite_well,
-    "stepped": stepped_well,
-    "double": double_well,
-    "several": several_wells,
     "barrier": barrier,
     "step": step,
     "two-barriers": two_barriers,
@@ -358,6 +391,10 @@ _PLAIN = {
     "drawn": drawn,
 }
 _WITH_MASS = {
+    "finite": finite_well,
+    "stepped": stepped_well,
+    "double": double_well,
+    "several": several_wells,
     "harmonic": harmonic,
     "v-shaped": v_shaped,
     "morse": morse,

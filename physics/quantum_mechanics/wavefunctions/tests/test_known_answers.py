@@ -22,7 +22,7 @@ def test_finite_well_from_its_bottom():
     sol = levels({"kind": "finite", "width": 1.0, "depth": 10.0})
     want = exact.finite_well_from_bottom(1.0, 10.0)
     assert int(sol.bound.sum()) == len(want)  # 6 bound levels
-    np.testing.assert_allclose(sol.energies[:5] + 10.0, want[:5], atol=5e-4)
+    np.testing.assert_allclose(sol.energies[:5], want[:5], atol=5e-4)  # the floor is 0 eV
 
 
 def test_harmonic_oscillator():
@@ -90,7 +90,7 @@ def test_double_well_splitting_shrinks_with_distance():
 
 def test_eight_wells_make_a_band():
     sol = levels({"kind": "several", "count": 8, "width": 0.4, "depth": 10.0, "spacing": 0.6})
-    e = sol.energies + 10.0  # from the bottom
+    e = sol.energies  # measured from the floor
     assert e[0] == pytest.approx(1.303, abs=2e-3)
     assert e[7] == pytest.approx(1.411, abs=2e-3)
     assert e[8] == pytest.approx(4.92, abs=0.02)
@@ -128,12 +128,17 @@ def test_quick_solve_of_several_wells(settings):
     band of eight wells was 0.023 eV off and the top level 0.034 eV."""
     import api
 
-    quick = levels(settings, n_states=api._n_states("quick", "several"))
+    potential = make_potential(settings)
+    quick = levels(settings, n_states=api._n_states("quick", potential, 1.0))
     accurate = levels(settings)
-    assert quick.n_states == 150
+    assert quick.n_states >= 150
     n = min(int(accurate.bound.sum()), int(quick.bound.sum()))
-    # The count may differ by the one level just below the rim, whose tail reaches the walls.
-    assert abs(int(accurate.bound.sum()) - int(quick.bound.sum())) <= 1
+    if settings.get("field", 0.0) == 0.0:
+        assert int(accurate.bound.sum()) == int(quick.bound.sum())
+    else:
+        # Tilted wells have no true bound levels; the count may differ by the
+        # one level whose tail reaches the low wall.
+        assert abs(int(accurate.bound.sum()) - int(quick.bound.sum())) <= 1
     np.testing.assert_allclose(quick.energies[:n], accurate.energies[:n], atol=0.01)
 
 
@@ -147,3 +152,82 @@ def test_deep_levels_are_not_cut_off_by_ripple():
     accurate = levels(settings)
     assert abs(int(quick.bound.sum()) - int(accurate.bound.sum())) <= 1
     assert int(accurate.bound.sum()) >= 40
+
+
+# ------------------------------------------------- finite well: every bound level
+
+#: Every level at least this far below the rim (eV) is found, at any width,
+#: depth and mass in range. Measured: levels are lost only when they are less
+#: than about 0.012 eV below the rim (when kappa times the margin is below
+#: about 0.9; see potentials._margin).
+GUARANTEED_GAP = 0.015
+
+
+def exact_count(width, depth, mass):
+    """ceil(w sqrt(2 m V0) / (pi hbar)), with hbar^2/2m_e = HBAR2_2M."""
+    from units import HBAR2_2M
+
+    return int(np.ceil(width * np.sqrt(mass * depth / HBAR2_2M) / np.pi))
+
+
+def test_a_level_near_the_rim_is_kept():
+    """A 0.6 nm, 10 eV well has 4 bound levels: 0.7155, 2.8214, 6.1486 and
+    9.8672 eV above its bottom. The 4th is 0.133 eV below the rim; its tail
+    reaches the region's walls, and an earlier rule dropped it for that."""
+    import api
+
+    want = exact.finite_well_from_bottom(0.6, 10.0)
+    np.testing.assert_allclose(want, [0.7155, 2.8214, 6.1486, 9.8672], atol=1e-4)
+    for quality in ("quick", "accurate"):
+        r = api.solve({"kind": "finite", "width": 0.6, "depth": 10.0, "quality": quality})
+        assert r["bound"] == 4
+        np.testing.assert_allclose(np.asarray(r["energies"][:4]), want, atol=0.003)
+
+
+def _random_wells(count, seed):
+    rng = np.random.default_rng(seed)
+    out = []
+    for _ in range(count):
+        w = float(np.exp(rng.uniform(np.log(0.1), np.log(10.0))))
+        d = float(np.exp(rng.uniform(np.log(0.1), np.log(50.0))))
+        m = float(np.exp(rng.uniform(np.log(0.1), np.log(10.0))))
+        out.append((round(w, 4), round(d, 4), round(m, 4)))
+    return out
+
+
+# Random wells over the whole range, plus near-rim and many-level corners.
+WELLS = _random_wells(80, 7) + [
+    (0.6, 10.0, 1.0),
+    (0.1, 0.1, 0.1),
+    (10.0, 50.0, 10.0),
+    (0.1, 50.0, 10.0),
+    (0.1, 50.0, 0.1),
+    (2.0, 0.1, 10.0),
+    (1.0, 10.0, 1.0),
+]
+
+
+@pytest.mark.parametrize("quality", ["quick", "accurate"])
+@pytest.mark.parametrize("width, depth, mass", WELLS)
+def test_finite_well_has_its_exact_number_of_levels(quality, width, depth, mass):
+    """The number of bound levels matches ceil(w sqrt(2 m V0) / (pi hbar)),
+    for quick and accurate solves. Two exceptions, both visible to the page:
+    a level within GUARANTEED_GAP of the rim may be missing, and a well with
+    more levels than the most box states can resolve says so (complete is
+    False) and then never reports more levels than it has."""
+    import api
+
+    settings = {"kind": "finite", "width": width, "depth": depth, "mass": mass, "quality": quality}
+    r = api.solve(settings)
+    want = exact_count(width, depth, mass)
+    energies = exact.finite_well_from_bottom(width, depth, mass)
+    assert len(energies) == want
+    top_gap = depth - energies[-1]
+    assert r["bound"] <= want
+    if r["complete"]:
+        if top_gap >= GUARANTEED_GAP:
+            assert r["bound"] == want, f"top level {top_gap:.4f} eV below the rim"
+        else:
+            assert r["bound"] >= want - 1
+    else:
+        assert want > 25  # only wells with many levels run out of box states

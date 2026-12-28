@@ -4,7 +4,11 @@
  */
 import type { NDArray } from '../../../../runners/python'
 import { HBAR } from '@physics/quantum_mechanics/wavefunctions/src/animate'
-import { type Settings, type Shape } from '@physics/quantum_mechanics/wavefunctions/src/potentials'
+import { HIGH as DRAW_HIGH, LOW as DRAW_LOW } from '@physics/quantum_mechanics/wavefunctions/src/drawing'
+import { COULOMB, HBAR2_2M, type Settings, type Shape } from '@physics/quantum_mechanics/wavefunctions/src/potentials'
+
+/** Hydrogen's lowest energy for one electron mass is -RYDBERG (eV): (e^2/4 pi eps0)^2 / (4 hbar^2/2m). */
+const RYDBERG = COULOMB ** 2 / (4 * HBAR2_2M)
 
 /** Planck's constant h = 2 pi hbar, in eV fs. */
 export const PLANCK = 2 * Math.PI * HBAR
@@ -26,6 +30,8 @@ export interface Solution {
   view: [number, number]
   /** Grid spacing (nm). */
   dx: number
+  /** False when the well holds more levels than the solver could resolve, so the highest may be missing. */
+  complete: boolean
 }
 
 /** A stable key for a set of settings: same settings, same key. */
@@ -61,6 +67,7 @@ export function fromSaved(saved: SavedSolve): Solution {
     region: [saved.region[0], saved.region[1]],
     view: [saved.view[0], saved.view[1]],
     dx: x[1] - x[0],
+    complete: true,
   }
 }
 
@@ -75,9 +82,11 @@ export interface SolveAnswer {
   resolved: NDArray
   region: number[]
   view: number[]
+  complete: boolean
 }
 
-export function fromSolver(key: string, r: SolveAnswer): Solution {
+/** A solve's levels, as the lab uses them. `most` cuts the list (see MOST_LEVELS). */
+export function fromSolver(key: string, r: SolveAnswer, most = Infinity): Solution {
   const x = r.x.data as Float64Array
   const points = x.length
   // Only levels the grid represents well: between hard walls every level is
@@ -85,6 +94,7 @@ export function fromSolver(key: string, r: SolveAnswer): Solution {
   let bound = r.bound
   const firstUnresolved = Array.prototype.indexOf.call(r.resolved.data, 0)
   if (firstUnresolved >= 0) bound = Math.min(bound, firstUnresolved)
+  bound = Math.min(bound, most)
   return {
     key,
     x,
@@ -96,6 +106,7 @@ export function fromSolver(key: string, r: SolveAnswer): Solution {
     region: [r.region[0], r.region[1]],
     view: [r.view[0], r.view[1]],
     dx: x[1] - x[0],
+    complete: r.complete !== false,
   }
 }
 
@@ -107,41 +118,126 @@ export function levelRow(sol: Solution, n: number): Float64Array {
 /** The x range the graphs show: the potential's view, a little wider when its ends are hard walls. */
 export function displayRange(shape: Shape): [number, number] {
   const [a, b] = shape.view
+  // Hydrogen: from the nucleus to a little past its wall.
+  if (shape.radial) return [a, b + 0.06 * (b - a)]
   if (!shape.walls || shape.kind === 'infinite') return [a, b] // the infinite well's view already extends past its walls
   const pad = 0.06 * (b - a)
   return [a - pad, b + pad]
 }
 
+/** The most levels offered for potentials with no end of levels (rising potentials, walls, hydrogen). */
+export const MOST_LEVELS = 30
+
+/** Whether a potential has no end of levels, so the list is cut at MOST_LEVELS. */
+export function unlimited(shape: Shape): boolean {
+  return shape.limit === null || !Number.isFinite(shape.limit) || shape.radial
+}
+
 /**
- * The energy range of the upper graph: from just below the potential's lowest
- * point (or the lowest level) to above the levels shown, and at least up to
- * the rim of a well.
+ * The energy axis of the upper graph, set by the potential alone, so it stays
+ * still while levels are stepped through:
+ * - wells that level off: from just below the bottom to just above the rim;
+ * - rising potentials: up to the potential at the graph's edges;
+ * - the infinite well: up to its 6th level; hydrogen: from below its lowest
+ *   level up to 0; a drawing: the energies a drawing may use.
  */
-export function energyRange(shape: Shape, energies: ArrayLike<number>, range: [number, number], maxLevels = 6): [number, number] {
-  let vmin = Infinity
-  let vmax = -Infinity
-  const n = 400
-  for (let i = 0; i <= n; i++) {
-    const x = range[0] + ((range[1] - range[0]) * i) / n
-    if (x < shape.region[0] || x > shape.region[1]) continue
-    const v = shape.V(x)
-    if (!Number.isFinite(v)) continue
-    vmin = Math.min(vmin, v)
-    vmax = Math.max(vmax, v)
+export function energyAxis(shape: Shape, s: Settings, range: [number, number]): [number, number] {
+  const m = Number(s.mass)
+  let lo: number
+  let hi: number
+  if (shape.kind === 'drawn') {
+    lo = DRAW_LOW
+    hi = DRAW_HIGH
+    return [lo - 0.04 * (hi - lo), hi + 0.04 * (hi - lo)]
   }
-  const shown = Math.min(energies.length, maxLevels)
-  const top = shown > 0 ? energies[shown - 1] : vmax
-  let lo = Math.min(vmin, shown > 0 ? energies[0] : vmin)
-  let hi = Math.max(top, shape.limit !== null && Number.isFinite(shape.limit) ? shape.limit : -Infinity)
-  if (shape.limit === null || !Number.isFinite(shape.limit)) {
-    // Rising or walled potentials: room above the highest level shown, but
-    // no higher than the potential goes inside the graph.
-    const gap = shown > 1 ? energies[shown - 1] - energies[shown - 2] : Math.max(1, vmax - vmin) * 0.2
-    hi = vmax > top ? Math.min(vmax, top + gap) : top + 0.5 * gap
+  if (shape.kind === 'infinite') {
+    const w = Number(s.width)
+    lo = 0
+    hi = (HBAR2_2M / m) * ((6 * Math.PI) / w) ** 2
+  } else if (shape.radial) {
+    const l = Number(s.l)
+    lo = (-RYDBERG * m) / (l + 1) ** 2
+    hi = 0
+  } else {
+    let vmin = Infinity
+    let vmax = -Infinity
+    const n = 600
+    for (let i = 0; i <= n; i++) {
+      const x = range[0] + ((range[1] - range[0]) * i) / n
+      if (x < shape.region[0] || x > shape.region[1]) continue
+      const v = shape.V(x)
+      if (!Number.isFinite(v)) continue
+      vmin = Math.min(vmin, v)
+      vmax = Math.max(vmax, v)
+    }
+    lo = vmin
+    hi = shape.limit !== null && Number.isFinite(shape.limit) && s.kind !== 'several' ? shape.limit : vmax
+    // Several wells without a field level off at their rim, the limit.
+    if (s.kind === 'several' && Number(s.field) === 0 && shape.limit !== null) hi = shape.limit
   }
-  if (shape.radial) lo = Math.max(lo, (shown > 0 ? energies[0] : -1) * 1.6)
   const span = Math.max(hi - lo, 1e-6)
   return [lo - 0.08 * span, hi + 0.12 * span]
+}
+
+/** The axis, made taller only when the selected level would be off the graph. */
+export function axisFor(axis: [number, number], selected: number | null): [number, number] {
+  if (selected === null || !Number.isFinite(selected)) return axis
+  const [lo, hi] = axis
+  const span = hi - lo
+  if (selected > hi - 0.06 * span) return [lo, selected + 0.12 * span]
+  if (selected < lo + 0.04 * span) return [selected - 0.08 * span, hi]
+  return axis
+}
+
+/** Halfway between two axes, for a smooth change: t from 0 to 1. */
+export function blendAxis(a: [number, number], b: [number, number], t: number): [number, number] {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+}
+
+/** Levels close together on screen, gathered under one label. */
+export interface LevelGroup {
+  /** Level numbers, lowest first. */
+  levels: number[]
+  /** Pixel height of the label (the middle of the group). */
+  y: number
+}
+
+/**
+ * Gathers levels (given by their pixel heights, lowest level first) into
+ * groups: a level joins the group above it when it is less than `gap`
+ * pixels from that group's last level.
+ */
+export function groupLevels(ys: number[], gap: number): LevelGroup[] {
+  const groups: { levels: number[]; ys: number[] }[] = []
+  ys.forEach((y, n) => {
+    const g = groups[groups.length - 1]
+    if (g && Math.abs(g.ys[g.ys.length - 1] - y) < gap) {
+      g.levels.push(n)
+      g.ys.push(y)
+    } else groups.push({ levels: [n], ys: [y] })
+  })
+  return groups.map((g) => ({ levels: g.levels, y: (g.ys[0] + g.ys[g.ys.length - 1]) / 2 }))
+}
+
+/**
+ * The probability between a and b (nm) for a density sampled at x: the
+ * trapezoid rule on the grid, with the cells cut by a and b counted in part
+ * (straight lines between grid values).
+ */
+export function regionProbability(x: ArrayLike<number>, density: ArrayLike<number>, a: number, b: number): number {
+  const lo = Math.min(a, b)
+  const hi = Math.max(a, b)
+  let sum = 0
+  for (let i = 0; i < x.length - 1; i++) {
+    const x0 = x[i]
+    const x1 = x[i + 1]
+    const s = Math.max(lo, x0)
+    const e = Math.min(hi, x1)
+    if (e <= s) continue
+    const at = (q: number) => density[i] + ((density[i + 1] - density[i]) * (q - x0)) / (x1 - x0)
+    sum += ((at(s) + at(e)) / 2) * (e - s)
+  }
+  return sum
 }
 
 /** Round tick positions for an axis from lo to hi, about `count` of them. */

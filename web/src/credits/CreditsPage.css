@@ -1,7 +1,8 @@
 /* The credits page. Tokens only. */
 .credits {
   max-width: 48rem;
-  padding: var(--space-5) var(--gutter) var(--space-8);
+  /* The page already has the side margins: the content starts where the header does. */
+  padding: var(--space-5) 0 var(--space-8);
 }
 
 .credits__intro {

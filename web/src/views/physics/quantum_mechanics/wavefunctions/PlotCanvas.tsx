@@ -1,26 +1,38 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { prepare } from './draw'
+
+/** A pointer position in CSS pixels within the canvas, with the canvas size. */
+export interface At {
+  px: number
+  py: number
+  width: number
+  height: number
+}
 
 interface Props {
   /** Draws the whole graph; called whenever it or the size changes. */
   draw: (ctx: CanvasRenderingContext2D, width: number, height: number) => void
-  /** The pointer's position in CSS pixels within the canvas, or null when it leaves. */
-  onPointer?: (px: number | null, py: number | null, width: number) => void
-  onPick?: (px: number, py: number, width: number, height: number) => void
+  /** Return true to capture the pointer for a drag. */
+  onDown?: (at: At) => boolean | void
+  onMove?: (at: At, dragging: boolean) => void
+  onUp?: (at: At) => void
+  onLeave?: () => void
   onKeyDown?: (e: KeyboardEvent<HTMLCanvasElement>) => void
   label: string
   /** Text equivalent of the picture, for screen readers. */
   description?: string
   className?: string
   focusable?: boolean
-  children?: ReactNode
+  /** HTML laid over the canvas (labels, handles), given the canvas size. */
+  overlay?: (width: number, height: number) => ReactNode
 }
 
 /** A canvas that fills its box, redraws on resize, and reports the pointer. */
-export function PlotCanvas({ draw, onPointer, onPick, onKeyDown, label, description, className, focusable, children }: Props) {
+export function PlotCanvas({ draw, onDown, onMove, onUp, onLeave, onKeyDown, label, description, className, focusable, overlay }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
   const descriptionId = useId()
+  const dragging = useRef(false)
 
   useEffect(() => {
     const canvas = ref.current
@@ -37,9 +49,9 @@ export function PlotCanvas({ draw, onPointer, onPick, onKeyDown, label, descript
     if (ctx) draw(ctx, size.w, size.h)
   })
 
-  const at = (e: { clientX: number; clientY: number }) => {
+  const at = (event: PointerEvent<HTMLCanvasElement>): At => {
     const r = ref.current!.getBoundingClientRect()
-    return [e.clientX - r.left, e.clientY - r.top] as const
+    return { px: event.clientX - r.left, py: event.clientY - r.top, width: size.w, height: size.h }
   }
 
   return (
@@ -52,20 +64,27 @@ export function PlotCanvas({ draw, onPointer, onPick, onKeyDown, label, descript
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={focusable ? 0 : undefined}
         onKeyDown={onKeyDown}
-        onPointerMove={(e) => {
-          const [x, y] = at(e)
-          onPointer?.(x, y, size.w)
+        onPointerDown={(e) => {
+          if (e.button !== 0) return
+          if (onDown?.(at(e))) {
+            dragging.current = true
+            e.currentTarget.setPointerCapture?.(e.pointerId)
+            e.preventDefault()
+          }
+        }}
+        onPointerMove={(e) => onMove?.(at(e), dragging.current)}
+        onPointerUp={(e) => {
+          if (!dragging.current) return
+          dragging.current = false
+          onUp?.(at(e))
+        }}
+        onPointerCancel={(e) => {
+          if (!dragging.current) return
+          dragging.current = false
+          onUp?.(at(e))
         }}
         onPointerLeave={(e) => {
-          if (e.pointerType === 'mouse') onPointer?.(null, null, size.w)
-        }}
-        onPointerDown={(e) => {
-          const [x, y] = at(e)
-          onPointer?.(x, y, size.w)
-        }}
-        onClick={(e) => {
-          const [x, y] = at(e)
-          onPick?.(x, y, size.w, size.h)
+          if (e.pointerType === 'mouse' && !dragging.current) onLeave?.()
         }}
       />
       {description && (
@@ -73,7 +92,7 @@ export function PlotCanvas({ draw, onPointer, onPick, onKeyDown, label, descript
           {description}
         </p>
       )}
-      {children}
+      {size.w > 0 && overlay?.(size.w, size.h)}
     </div>
   )
 }
