@@ -55,6 +55,8 @@ interface Speed {
   frameMs?: number
   benchFrameMs?: number
   benchLevels?: number
+  /** Solves of the barrier packet case (24 nm region) with 200, 300 and 400 box states. */
+  benchSizes?: { n: number; python: number; trip: number }[]
 }
 
 const median = (a: number[]) => {
@@ -388,7 +390,21 @@ export default function WavefunctionsTestPage() {
       benchFrameMs = (performance.now() - t0) / 200
       benchLevels = N
     }
-    setSpeed((s) => ({ ...s, benchQuick, benchAccurate, benchFrameMs, benchLevels }))
+    // Larger solves, for packets (step 4): a barrier with a 24 nm region.
+    const benchSizes: { n: number; python: number; trip: number }[] = []
+    for (const n of [200, 300, 400]) {
+      const py: number[] = []
+      const trip: number[] = []
+      for (let k = 0; k < 6; k++) {
+        const res = await runner.call<Solved>('solve', [{ kind: 'barrier', height: 6, width: 0.2, view: 4, quality: n } as never], 'bench')
+        if (res.status === 'done' && k > 0) {
+          py.push(res.value.ms)
+          trip.push(res.totalMs)
+        }
+      }
+      benchSizes.push({ n, python: median(py), trip: median(trip) })
+    }
+    setSpeed((s) => ({ ...s, benchQuick, benchAccurate, benchFrameMs, benchLevels, benchSizes }))
   }
 
   const kindInfo = KINDS.find((k) => k.kind === kind)!
@@ -548,6 +564,10 @@ export default function WavefunctionsTestPage() {
           <dd className="reading">
             quick {fmt(speed.benchQuick?.python)} / {fmt(speed.benchQuick?.trip)}, accurate {fmt(speed.benchAccurate?.python)} /{' '}
             {fmt(speed.benchAccurate?.trip)}
+          </dd>
+          <dt>Barrier, 24 nm region</dt>
+          <dd className="reading">
+            {speed.benchSizes ? speed.benchSizes.map((b) => `${b.n} states ${b.python.toFixed(0)} / ${b.trip.toFixed(0)} ms`).join(', ') : '–'}
           </dd>
           <dt>Drag to result</dt>
           <dd className="reading">

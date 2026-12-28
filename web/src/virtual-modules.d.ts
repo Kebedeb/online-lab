@@ -15,3 +15,17 @@ declare module 'virtual:python-files' {
   export const version: string
   export const sizes: Record<string, number>
 }
+
+declare module 'virtual:credits' {
+  /** Third-party software the site ships (web/plugins/licenses-plugin.ts). */
+  export const credits: {
+    id: string
+    name: string
+    use: string
+    version: string
+    license: string
+    source: string
+    /** File name under <base>licenses/. */
+    file: string
+  }[]
+}

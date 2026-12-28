@@ -179,21 +179,55 @@ def edge_share(psi, i0, i1, dx, share=0.01, left=True):
 EDGE_TOLERANCE = 1e-6
 
 
-def bound_levels(potential, energies, psi, i0, i1, dx, V_region):
+#: A level whose wave must decay by more than this (in probability, WKB)
+#: between its classical region and both walls cannot be affected by them.
+WALLS_UNREACHABLE = 1e-12
+
+
+def walls_reachable(energies, V_region, h, mass, radial):
+    """For each level, whether the region's walls can matter: the WKB decay
+    exp(-2 * integral of kappa dx) through the forbidden stretch between the
+    level's outermost turning point and a wall is above WALLS_UNREACHABLE.
+    kappa = sqrt(2m (V - E)) / hbar. For radial potentials only the outer wall
+    counts."""
+    out = np.zeros(energies.size, dtype=bool)
+    for n, E in enumerate(energies):
+        allowed = np.nonzero(V_region < E)[0]
+        if allowed.size == 0:
+            out[n] = True
+            continue
+        kappa = np.sqrt(np.maximum(V_region - E, 0.0) * mass / HBAR2_2M)
+        right = np.sum(kappa[allowed[-1] + 1 :]) * h
+        left = np.inf if radial else np.sum(kappa[: allowed[0]]) * h
+        out[n] = np.exp(-2.0 * min(left, right)) > WALLS_UNREACHABLE
+    return out
+
+
+def bound_levels(potential, energies, psi, i0, i1, dx, V_region, mass=1.0):
     """Which levels are truly bound.
 
     - Below the potential's limit (where it levels off; for a potential that
       keeps rising, the potential at the region's ends).
-    - And, unless the walls are real, with almost nothing near them, so the
-      level is not a product of the walls. For hydrogen this keeps only the
-      levels that fit well inside the region.
+    - And, unless the walls are real, not a product of the walls: either the
+      walls are out of the level's reach (walls_reachable), or almost nothing
+      of the level lies near them. For hydrogen this keeps only the levels
+      that fit well inside the region. (The reach test matters for quick
+      solves: there the sum of box states leaves a ripple of about 1e-6 in
+      the far tails of deep levels, which the edge share alone would take
+      for a real tail.)
     """
     limit = potential.limit
     if limit is None:
         limit = min(V_region[0], V_region[-1])
     bound = energies < limit
     if not potential.walls:
-        bound &= edge_share(psi, i0, i1, dx, left=not potential.radial) < EDGE_TOLERANCE
+        a, b = potential.region
+        h = (b - a) / V_region.size
+        candidates = np.nonzero(bound)[0]
+        reach = np.zeros(energies.size, dtype=bool)
+        reach[candidates] = walls_reachable(energies[candidates], V_region, h, mass, potential.radial)
+        near = edge_share(psi, i0, i1, dx, left=not potential.radial) >= EDGE_TOLERANCE
+        bound &= ~(reach & near)
     # Bound levels are the lowest ones: stop at the first that is not.
     if not np.all(bound):
         bound[np.argmin(bound):] = False
@@ -201,10 +235,11 @@ def bound_levels(potential, energies, psi, i0, i1, dx, V_region):
 
 
 #: A level is resolved when its wavenumber is at most this share of the
-#: highest box state's. Tested on a packet meeting a sharp barrier: the
-#: chance of passing settles only once the box states reach about four times
-#: the packet's wavenumber.
-RESOLVED_SHARE = 0.25
+#: highest box state's. Tested on a 5 eV packet meeting a sharp 6 eV, 0.2 nm
+#: barrier (tests/test_states.py): with the packet's wavenumbers below half
+#: the highest box state's, the chance of passing is within 0.003 of the
+#: exact answer; at 1.7 times the packet's wavenumber it is 0.010 off.
+RESOLVED_SHARE = 0.5
 
 
 def resolved_levels(energies, V_min, mass, n_states, L):
@@ -249,7 +284,7 @@ def solve(potential, mass=1.0, n_states=ACCURATE):
     V[i0:i1] = potential.V(xr)
     sol.V = V
     sol.psi = psi
-    sol.bound = bound_levels(potential, energies, psi, i0, i1, dx, Vc)
+    sol.bound = bound_levels(potential, energies, psi, i0, i1, dx, Vc, mass)
     sol.resolved = resolved_levels(energies, float(np.min(Vc)), mass, n_states, b - a)
     return sol
 

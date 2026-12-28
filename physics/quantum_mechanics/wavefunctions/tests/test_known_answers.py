@@ -112,15 +112,38 @@ def test_quick_solve_is_close_to_accurate(settings):
     np.testing.assert_allclose(quick.energies[:n], accurate.energies[:n], atol=0.01)
 
 
-def test_quick_solve_of_eight_wells():
-    """The lowest band (the 8 levels near 1.3 to 1.4 eV) is within 0.01 eV.
-    Higher levels are not: 100 box states over this region miss the second
-    band by about 0.023 eV and the top level by about 0.034 eV (reported in
-    report.md; the accurate solve is within 0.004 eV of 800 box states)."""
-    settings = {"kind": "several", "count": 8, "width": 0.4, "depth": 10.0, "spacing": 0.6}
-    quick = levels(settings, n_states=100)
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"kind": "several", "count": 8, "width": 0.4, "depth": 10.0, "spacing": 0.6},
+        {"kind": "several", "count": 8, "width": 0.4, "depth": 10.0, "spacing": 0.6, "field": 2.0},
+        {"kind": "several", "count": 4, "width": 0.6, "depth": 10.0, "spacing": 0.9},
+        {"kind": "several", "count": 8, "width": 1.0, "depth": 10.0, "spacing": 1.5, "field": -2.0},
+        {"kind": "several", "count": 3, "width": 0.2, "depth": 5.0, "spacing": 0.3, "field": 5.0},
+    ],
+)
+def test_quick_solve_of_several_wells(settings):
+    """The quick solve of several wells uses 150 box states (api.QUICK_FOR):
+    every level within 0.01 eV of the accurate solve. With 100, the second
+    band of eight wells was 0.023 eV off and the top level 0.034 eV."""
+    import api
+
+    quick = levels(settings, n_states=api._n_states("quick", "several"))
     accurate = levels(settings)
-    n = int(accurate.bound.sum())
-    assert int(quick.bound.sum()) == n
-    np.testing.assert_allclose(quick.energies[:8], accurate.energies[:8], atol=0.01)
-    np.testing.assert_allclose(quick.energies[:n], accurate.energies[:n], atol=0.04)
+    assert quick.n_states == 150
+    n = min(int(accurate.bound.sum()), int(quick.bound.sum()))
+    # The count may differ by the one level just below the rim, whose tail reaches the walls.
+    assert abs(int(accurate.bound.sum()) - int(quick.bound.sum())) <= 1
+    np.testing.assert_allclose(quick.energies[:n], accurate.energies[:n], atol=0.01)
+
+
+def test_deep_levels_are_not_cut_off_by_ripple():
+    """In a quick solve the far tails of deep levels carry a ripple of about
+    1e-6 from summing box states. It must not count as touching the walls:
+    before the wall-reach test, this quick solve stopped at 28 bound levels
+    of 41, at a level 5.3 eV below the rim."""
+    settings = {"kind": "several", "count": 8, "width": 1.0, "depth": 10.0, "spacing": 1.5}
+    quick = levels(settings, n_states=150)
+    accurate = levels(settings)
+    assert abs(int(quick.bound.sum()) - int(accurate.bound.sum())) <= 1
+    assert int(accurate.bound.sum()) >= 40

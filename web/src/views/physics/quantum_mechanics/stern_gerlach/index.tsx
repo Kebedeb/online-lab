@@ -20,8 +20,7 @@ import {
   setAngle,
   setType,
 } from '@physics/quantum_mechanics/stern_gerlach/src'
-import { PageTitle } from '../../../../common/PageTitle'
-import { ALL_SIMULATIONS_HREF } from '../../../../common/SimulationLayout'
+import { LabHeader } from '../../../../common/LabHeader'
 import type { SimulationViewProps } from '../../../../simulations/views'
 import { BenchPicture } from './BenchPicture'
 import { DeviceControls } from './DeviceControls'
@@ -314,17 +313,12 @@ export default function SternGerlachLab({ simulation }: SimulationViewProps) {
   const devices = deviceCount(bench)
 
   return (
-    <div className="sg-lab" data-panels={anyPanel || undefined}>
-      <header className="sg-lab__header">
-        <a className="sg-lab__back" href={ALL_SIMULATIONS_HREF}>
-          ← All simulations
-        </a>
-        <PageTitle className="sg-lab__title">{simulation.name}</PageTitle>
-      </header>
+    <div className="lab sg-lab" data-panels={anyPanel || undefined}>
+      <LabHeader title={simulation.name} />
 
       <div
         ref={benchRef}
-        className="sg-lab__bench"
+        className="sg-lab__bench lab-dots"
         tabIndex={-1}
         onClick={() => {
           closeTransient()
@@ -378,7 +372,7 @@ export default function SternGerlachLab({ simulation }: SimulationViewProps) {
         </div>
       )}
 
-      <div className="sg-bar">
+      <div className="lab-bar sg-bar">
         <div className="sg-bar__selected" role="group" aria-label="Selected">
           {combining ? (
             <>

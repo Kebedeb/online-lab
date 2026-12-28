@@ -82,6 +82,11 @@ export function HomePage() {
       </main>
       <footer className="footer">
         <p>{SITE_NAME} runs entirely in your browser. Nothing you do here is sent anywhere.</p>
+        <p>
+          <a className="footer__link" href="#/credits">
+            Credits and licenses
+          </a>
+        </p>
       </footer>
     </>
   )

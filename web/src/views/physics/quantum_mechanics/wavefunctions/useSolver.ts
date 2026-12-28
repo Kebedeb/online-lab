@@ -1,0 +1,119 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { type Progress, PythonRunner, pythonFiles } from '../../../../runners/python'
+import type { Settings } from '@physics/quantum_mechanics/wavefunctions/src/potentials'
+import { fromSolver, type Solution, type SolveAnswer, settingsKey } from './solution'
+
+/** The part of PythonRunner the lab uses; tests pass a stand-in. */
+export type Solver = Pick<PythonRunner, 'load' | 'call' | 'onProgress'>
+
+const files = import.meta.glob('@physics/quantum_mechanics/wavefunctions/src/*.py', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>
+
+let shared: PythonRunner | null = null
+
+/** One runner for the whole visit: coming back to the lab does not load Python again. */
+export function defaultSolver(): Solver {
+  shared ??= new PythonRunner({ program: { files: pythonFiles(files), module: 'api' }, packages: ['numpy'] })
+  return shared
+}
+
+export type SolverStatus = 'loading' | 'ready' | 'failed'
+
+export interface SolverState {
+  status: SolverStatus
+  /** Share of the download done, 0 to 1, while loading. */
+  progress: number
+  /** The newest solution received (starts as the saved opening example). */
+  solution: Solution
+  /** A plain message when the last solve failed. */
+  error: string | null
+  retry: () => void
+}
+
+/**
+ * Starts the solver in the background and solves the newest settings. While
+ * the visitor drags, quick solves run; on release, an accurate one. Older
+ * requests are dropped (the newest wins).
+ */
+export function useSolver(
+  settings: Settings,
+  quality: 'quick' | 'accurate',
+  opening: Solution,
+  makeSolver: () => Solver = defaultSolver,
+): SolverState {
+  const solver = useRef<Solver | null>(null)
+  const [status, setStatus] = useState<SolverStatus>('loading')
+  const [progress, setProgress] = useState(0)
+  const [solution, setSolution] = useState<Solution>(opening)
+  const [error, setError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    const s = (solver.current ??= makeSolver())
+    let alive = true
+    const off = s.onProgress((p: Progress) => {
+      if (alive) setProgress(p.total > 0 ? Math.min(1, p.loaded / p.total) : 0)
+    })
+    // Start after the first picture is on screen.
+    const timer = setTimeout(() => {
+      s.load().then(
+        () => alive && setStatus('ready'),
+        () => alive && setStatus('failed'),
+      )
+    }, 0)
+    return () => {
+      alive = false
+      clearTimeout(timer)
+      off()
+    }
+  }, [makeSolver, attempt])
+
+  const key = settingsKey(settings)
+  // What is on screen: its request number and quality. A result is shown only
+  // if it is newer than that, so while dragging every finished quick solve
+  // appears, and a late answer never replaces a newer one.
+  const shown = useRef({ seq: 0 })
+  // The last request: the same settings are not asked for twice (an accurate
+  // answer also serves for quick).
+  const asked = useRef({ key: opening.key, quality: 'accurate' as 'quick' | 'accurate' })
+  const nextSeq = useRef(0)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (status !== 'ready' || !solver.current) return
+    const last = asked.current
+    if (key === last.key && (last.quality === 'accurate' || quality === 'quick')) return
+    asked.current = { key, quality }
+    const seq = ++nextSeq.current
+    solver.current
+      .call<SolveAnswer>('solve', [{ ...settings, quality } as never], 'solve')
+      .then((r) => {
+        if (!mounted.current || r.status !== 'done' || seq < shown.current.seq) return
+        shown.current = { seq }
+        setError(null)
+        setSolution(fromSolver(key, r.value))
+      })
+      .catch((e: Error) => {
+        if (mounted.current && seq >= shown.current.seq) setError(e.message)
+      })
+    // settings is represented by key
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, key, quality])
+
+  const retry = useCallback(() => {
+    setStatus('loading')
+    setProgress(0)
+    setAttempt((a) => a + 1)
+  }, [])
+
+  return { status, progress, solution, error, retry }
+}

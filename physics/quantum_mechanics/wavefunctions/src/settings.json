@@ -1,0 +1,83 @@
+{
+  "about": "The settings of each ready-made potential, as the lab shows them. The ranges and defaults are those of potentials.py; tests/test_settings.py checks that they agree.",
+  "mass": { "id": "mass", "label": "Mass", "unit": "mₑ", "min": 0.1, "max": 10, "default": 1, "step": 0.01 },
+  "kinds": [
+    {
+      "kind": "infinite",
+      "name": "Infinite well",
+      "settings": [{ "id": "width", "label": "Width", "unit": "nm", "min": 0.1, "max": 10, "default": 1, "step": 0.01 }]
+    },
+    {
+      "kind": "finite",
+      "name": "Finite well",
+      "settings": [
+        { "id": "width", "label": "Width", "unit": "nm", "min": 0.1, "max": 10, "default": 1, "step": 0.01 },
+        { "id": "depth", "label": "Depth", "unit": "eV", "min": 0.1, "max": 50, "default": 10, "step": 0.1 }
+      ]
+    },
+    {
+      "kind": "stepped",
+      "name": "Stepped well",
+      "settings": [
+        { "id": "width", "label": "Width", "unit": "nm", "min": 0.2, "max": 10, "default": 2, "step": 0.01 },
+        { "id": "depth_left", "label": "Depth, left", "unit": "eV", "min": 0, "max": 50, "default": 10, "step": 0.1 },
+        { "id": "depth_right", "label": "Depth, right", "unit": "eV", "min": 0, "max": 50, "default": 5, "step": 0.1 },
+        { "id": "step_at", "label": "Step position", "unit": "of width", "min": 0.1, "max": 0.9, "default": 0.5, "step": 0.01 }
+      ]
+    },
+    {
+      "kind": "harmonic",
+      "name": "Harmonic oscillator",
+      "settings": [{ "id": "k", "label": "Spring constant k", "unit": "eV/nm²", "min": 0.5, "max": 100, "default": 8, "step": 0.1 }]
+    },
+    {
+      "kind": "v-shaped",
+      "name": "V-shaped well",
+      "settings": [{ "id": "slope", "label": "Slope", "unit": "eV/nm", "min": 0.5, "max": 100, "default": 10, "step": 0.1 }]
+    },
+    {
+      "kind": "morse",
+      "name": "Morse",
+      "settings": [
+        { "id": "depth", "label": "Depth D", "unit": "eV", "min": 0.5, "max": 20, "default": 5, "step": 0.1 },
+        { "id": "a", "label": "Width parameter a", "unit": "1/nm", "min": 0.5, "max": 10, "default": 4, "step": 0.01 }
+      ]
+    },
+    {
+      "kind": "poschl-teller",
+      "name": "Pöschl–Teller",
+      "settings": [
+        { "id": "lam", "label": "Strength λ", "unit": "", "min": 0.5, "max": 20, "default": 6, "step": 0.01 },
+        { "id": "a", "label": "Width parameter a", "unit": "1/nm", "min": 0.5, "max": 10, "default": 2.5, "step": 0.01 }
+      ]
+    },
+    {
+      "kind": "double",
+      "name": "Double well",
+      "settings": [
+        { "id": "width", "label": "Width of each", "unit": "nm", "min": 0.1, "max": 5, "default": 1, "step": 0.01 },
+        { "id": "depth", "label": "Depth", "unit": "eV", "min": 0.1, "max": 50, "default": 10, "step": 0.1 },
+        { "id": "separation", "label": "Distance between centers", "unit": "nm", "min": 0.1, "max": 10, "default": 1.2, "step": 0.01 }
+      ]
+    },
+    {
+      "kind": "several",
+      "name": "Several wells",
+      "settings": [
+        { "id": "count", "label": "Number of wells", "unit": "", "min": 1, "max": 8, "default": 4, "step": 1, "integer": true },
+        { "id": "width", "label": "Width of each", "unit": "nm", "min": 0.1, "max": 3, "default": 0.4, "step": 0.01 },
+        { "id": "depth", "label": "Depth", "unit": "eV", "min": 0.1, "max": 50, "default": 10, "step": 0.1 },
+        { "id": "spacing", "label": "Distance between centers", "unit": "nm", "min": 0.1, "max": 5, "default": 0.6, "step": 0.01 },
+        { "id": "field", "label": "Electric field", "unit": "eV/nm", "min": -10, "max": 10, "default": 0, "step": 0.1 }
+      ]
+    },
+    {
+      "kind": "hydrogen",
+      "name": "Hydrogen",
+      "settings": [
+        { "id": "l", "label": "Angular momentum ℓ", "unit": "", "min": 0, "max": 3, "default": 0, "step": 1, "integer": true },
+        { "id": "radius", "label": "Largest distance", "unit": "nm", "min": 1, "max": 20, "default": 3, "step": 0.1 }
+      ]
+    }
+  ]
+}
