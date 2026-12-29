@@ -13,11 +13,14 @@ the wanted Psi outside the region, or finer than the box states can
 describe, count as unrepresented.
 """
 
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, replace
 
 import numpy as np
 
+from potentials import make_potential, particle_mass
 from solver import CELLS_PER_STATE, Solution
+from solver import solve as _solve
 from units import HBAR, HBAR2_2M
 
 #: Width (standard deviation of |Psi|^2, nm) of the state left by a position
@@ -241,3 +244,178 @@ def measure(sol: Solution, c, t, count, seed):
     cum = _cumulative(x, p)
     u = np.random.default_rng(int(seed)).random(count)
     return np.interp(u, cum, x)
+
+
+# ------------------------------------------- states in a wide region
+#
+# States that are not made of bound levels alone: after a position
+# measurement (a collapse) or after a sudden change of the potential
+# ("Keep Psi when the potential changes").
+#
+# Such a state can hold parts that are not bound. In a well with open
+# surroundings those parts leave. So these states are written in the levels of
+# the potential in a wider region (WIDEN times the visible width, with hard
+# walls at its ends), which include the unbound levels of that region: the box
+# walls stand in for "far away". That stays true until something reaches them.
+# `pause_at` is the first time when more than ESCAPED of the probability lies
+# in the outer EDGE share of the wide region, well outside the graph: the page
+# pauses there ("Left the graph"), long before anything reflected from those
+# walls could come back into view (it would have to cross more than the whole
+# visible width again).
+#
+# Potentials whose ends are real hard walls (the infinite well, a drawing) keep
+# their own region: nothing can leave.
+#
+# Everything is in the same units as the solver: nm, eV, fs.
+
+
+#: The wide region is this many times the visible width, around the view.
+WIDEN = 4.0
+#: Box states for the wide region. For the default finite well with a
+#: 0.05 nm hump in a 12 nm region, 300 matched 1,000 within 1% of the peak
+#: up to 0.4 fs (tests/test_free.py checks this).
+FREE_STATES = 300
+#: Grid points per box state for these results (finer than a solve's 3, so
+#: a narrow hump is drawn smoothly).
+FREE_GRID = 4
+#: Pause when more than this share of the probability is within the outer
+#: EDGE of the wide region at either end.
+ESCAPED = 1e-3
+EDGE = 0.15
+#: The band is checked at every BAND_STRIDE-th grid point (enough for a
+#: threshold, and 3 times faster), for at most MOST_STEPS time steps (the
+#: fastest part that matters crosses the region 40 times by then; a state
+#: that has not reached the band by then is held by the potential).
+BAND_STRIDE = 3
+MOST_STEPS = 4000
+#: The narrow hump left by a measurement: its width (standard deviation of
+#: |Psi|^2) as a share of the visible width.
+HUMP_SHARE = 0.02
+
+
+def wide_potential(potential, visible):
+    """The potential in a region WIDEN times the visible width (never
+    smaller than its own region). Potentials with real hard walls keep
+    their region."""
+    if potential.walls or potential.radial:
+        return potential
+    lo, hi = float(visible[0]), float(visible[1])
+    c, w = 0.5 * (lo + hi), hi - lo
+    a = min(potential.region[0], c - 0.5 * WIDEN * w)
+    b = max(potential.region[1], c + 0.5 * WIDEN * w)
+    return replace(potential, region=(a, b), view=(lo, hi))
+
+
+def _solve_wide(settings, visible, n_states=FREE_STATES, widen=None):
+    potential = make_potential(settings)
+    if potential.radial:
+        raise ValueError("A distance from the nucleus alone is not a full position, so hydrogen cannot be measured this way.")
+    mass = particle_mass(settings)
+    wide = wide_potential(potential, visible)
+    if widen is not None and not wide.walls:
+        c, w = 0.5 * (visible[0] + visible[1]), visible[1] - visible[0]
+        wide = replace(wide, region=(c - 0.5 * widen * w, c + 0.5 * widen * w))
+    return _solve(wide, mass, n_states, grid_per_state=FREE_GRID), not wide.walls
+
+
+def escape_time(sol, c, t_max=None, escaped=ESCAPED, edge=EDGE):
+    """The first time (fs) when more than `escaped` of the state lies in the
+    outer `edge` share of the region at either end, or None if that does not
+    happen by t_max (by default: long enough for the slowest part that
+    matters to cross the region 20 times)."""
+    c = np.asarray(c, dtype=complex)
+    w = np.abs(c) ** 2
+    keep = w > 1e-14
+    E, cn = sol.energies[keep], c[keep]
+    a, b = sol.region
+    L = b - a
+    x = sol.x
+    inside = (x >= a) & (x <= b)
+    band = np.nonzero(inside & ((x < a + edge * L) | (x > b - edge * L)))[0][::BAND_STRIDE]
+    rows = sol.psi[keep][:, band]
+    weights = np.full(band.size, BAND_STRIDE * sol.dx)
+    # Time step: the fastest part that matters moves at most 1% of the region per step.
+    order = np.argsort(E)
+    cum = np.cumsum(w[keep][order])
+    top = E[order][min(len(E) - 1, int(np.searchsorted(cum, 1 - 1e-6)))]
+    v_min = float(np.min(sol.V[inside]))
+    k = np.sqrt(max(top - v_min, 1e-6) * sol.mass / HBAR2_2M)
+    speed = 2 * HBAR2_2M / sol.mass / HBAR * k  # nm/fs, hbar k / m
+    dt = 0.01 * L / speed
+    if t_max is None:
+        t_max = MOST_STEPS * dt
+    t0 = 0.0
+    chunk = 400
+    while t0 < t_max:
+        ts = t0 + dt * np.arange(chunk)
+        amp = rows.T @ (cn[:, None] * np.exp(-1j * np.outer(E, ts) / HBAR))
+        p = weights @ (np.abs(amp) ** 2)
+        hit = np.nonzero(p > escaped)[0]
+        if hit.size:
+            i = int(hit[0])
+            if i == 0:
+                return 0.0
+            # Back off one step: the pause comes just before the limit is passed.
+            return float(ts[i - 1])
+        t0 += dt * chunk
+    return None
+
+
+def _answer(sol, st, open_ends, ms):
+    w = np.abs(st.c) ** 2
+    keep = np.nonzero(w > 1e-14)[0]
+    pause = escape_time(sol, st.c) if open_ends else None
+    return {
+        "x": sol.x,
+        "V": sol.V,
+        "region": list(sol.region),
+        "energies": sol.energies[keep],
+        "psi": sol.psi[keep],
+        "c_re": st.c.real[keep],
+        "c_im": st.c.imag[keep],
+        "unrepresented": float(st.unrepresented),
+        "pause_at": pause,
+        "n_states": sol.n_states,
+        "ms": ms,
+    }
+
+
+def collapse_wide(settings, visible, x0, width=None):
+    """The state just after a measurement found the particle at x0: a narrow
+    hump at rest, of width `width` (default: HUMP_SHARE of the visible width)."""
+    t = time.perf_counter()
+    sol, open_ends = _solve_wide(settings, visible)
+    sigma = float(width) if width is not None else HUMP_SHARE * (visible[1] - visible[0])
+    a, b = sol.region
+    if not (a <= x0 <= b):
+        raise ValueError(f"The measured position must be between {a:.3g} and {b:.3g} nm.")
+    c, u = project(sol, lambda x: gaussian(x, x0, sigma, 0.0))
+    st = State(c, u, [])
+    return _answer(sol, st, open_ends, (time.perf_counter() - t) * 1000)
+
+
+def _samples(x, re, im):
+    x = np.asarray(x, dtype=float)
+    re = np.asarray(re, dtype=float)
+    im = np.asarray(im, dtype=float)
+    if not (x.size == re.size == im.size) or x.size < 2:
+        raise ValueError("Give Psi as positions with one real and one imaginary part each.")
+
+    def f(q):
+        return np.interp(q, x, re, left=0.0, right=0.0) + 1j * np.interp(q, x, im, left=0.0, right=0.0)
+
+    norm = float(np.trapezoid(re**2 + im**2, x))
+    return f, norm
+
+
+def keep_wide(settings, visible, x, re, im):
+    """Psi as it was just before a sudden change (given by samples on a grid),
+    written in the new potential's levels in the wide region."""
+    t = time.perf_counter()
+    sol, open_ends = _solve_wide(settings, visible)
+    f, norm = _samples(x, re, im)
+    if norm <= 1e-12:
+        raise ValueError("Psi is empty, so there is nothing to keep.")
+    c, u = project(sol, f, norm)
+    st = State(c, u, [])
+    return _answer(sol, st, open_ends, (time.perf_counter() - t) * 1000)

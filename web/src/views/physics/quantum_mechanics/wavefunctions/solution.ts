@@ -5,6 +5,7 @@
 import type { NDArray } from '../../../../runners/python'
 import { HBAR } from '@physics/quantum_mechanics/wavefunctions/src/animate'
 import { HIGH as DRAW_HIGH, LOW as DRAW_LOW } from '@physics/quantum_mechanics/wavefunctions/src/drawing'
+import * as hydrogen from '@physics/quantum_mechanics/wavefunctions/src/hydrogen'
 import { COULOMB, HBAR2_2M, type Settings, type Shape } from '@physics/quantum_mechanics/wavefunctions/src/potentials'
 
 /** Hydrogen's lowest energy for one electron mass is -RYDBERG (eV): (e^2/4 pi eps0)^2 / (4 hbar^2/2m). */
@@ -78,8 +79,10 @@ export interface SolveAnswer {
   energies: NDArray
   psi: NDArray
   bound: number
-  /** Per level: 1 when the grid represents it well enough to trust (NumPy booleans arrive as whole numbers). */
+  /** Per level: 1 when its wavenumber is well inside what the box states describe (for moving packets). */
   resolved: NDArray
+  /** Per level: 1 when it is accurate enough to list (NumPy booleans arrive as whole numbers). */
+  listed?: NDArray
   region: number[]
   view: number[]
   complete: boolean
@@ -89,11 +92,12 @@ export interface SolveAnswer {
 export function fromSolver(key: string, r: SolveAnswer, most = Infinity): Solution {
   const x = r.x.data as Float64Array
   const points = x.length
-  // Only levels the grid represents well: between hard walls every level is
-  // bound, but the highest ones are not worth showing.
+  // Only levels accurate enough to list: between hard walls every level is
+  // bound, but the highest ones are not worth showing. (Older answers, and
+  // the tests' stand-in, give only `resolved`.)
   let bound = r.bound
-  const firstUnresolved = Array.prototype.indexOf.call(r.resolved.data, 0)
-  if (firstUnresolved >= 0) bound = Math.min(bound, firstUnresolved)
+  const firstUnlisted = Array.prototype.indexOf.call((r.listed ?? r.resolved).data, 0)
+  if (firstUnlisted >= 0) bound = Math.min(bound, firstUnlisted)
   bound = Math.min(bound, most)
   return {
     key,
@@ -107,6 +111,66 @@ export function fromSolver(key: string, r: SolveAnswer, most = Infinity): Soluti
     view: [r.view[0], r.view[1]],
     dx: x[1] - x[0],
     complete: r.complete !== false,
+  }
+}
+
+/** Settings for hydrogen on the page: nothing can change (the region reaches past n = 6). */
+export const HYDROGEN_SETTINGS: Settings = { kind: 'hydrogen', l: 0, radius: hydrogen.LARGEST, mass: 1 }
+
+let hydrogenLevels: Solution | null = null
+/** Hydrogen's six ℓ = 0 levels, from their formulas: nothing to solve. */
+export function hydrogenSolution(): Solution {
+  if (hydrogenLevels) return hydrogenLevels
+  const h = hydrogen.levels()
+  const V = Float64Array.from(h.x, (r) => -COULOMB / Math.max(r, 1e-4))
+  hydrogenLevels = {
+    key: settingsKey(HYDROGEN_SETTINGS),
+    x: h.x,
+    V,
+    energies: h.energies,
+    psi: h.psi,
+    points: h.points,
+    bound: h.energies.length,
+    region: [0, hydrogen.LARGEST],
+    view: [0, hydrogen.LARGEST],
+    dx: hydrogen.STEP,
+    complete: true,
+  }
+  return hydrogenLevels
+}
+
+/** What api.collapse_wide and api.keep_psi return: a state in the levels of a wide region. */
+export interface FreeAnswer {
+  x: NDArray
+  V: NDArray
+  region: number[]
+  energies: NDArray
+  psi: NDArray
+  c_re: NDArray
+  c_im: NDArray
+  unrepresented: number
+  /** When to pause, before anything could reflect from the wide region's walls (null: never). */
+  pause_at: number | null
+  n_states: number
+  ms: number
+}
+
+/** A wide solve's levels in the same form as a solution (all of them, bound or not). */
+export function fromFree(key: string, r: FreeAnswer): Solution {
+  const x = r.x.data as Float64Array
+  const energies = r.energies.data as Float64Array
+  return {
+    key,
+    x,
+    V: r.V.data as Float64Array,
+    energies,
+    psi: r.psi.data as Float64Array,
+    points: x.length,
+    bound: energies.length,
+    region: [r.region[0], r.region[1]],
+    view: [r.region[0], r.region[1]],
+    dx: x[1] - x[0],
+    complete: true,
   }
 }
 

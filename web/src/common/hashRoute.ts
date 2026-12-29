@@ -42,9 +42,31 @@ export function pageHref(path: string): string {
   return `#/${path}`
 }
 
-/** Same route, ignoring which section of the home page is in view. */
+/*
+ * A page may own the addresses one segment below its own, as "parts" (a
+ * lab's tabs): #/physics/quantum_mechanics/wavefunctions/superposition is the
+ * wavefunctions page, part "superposition". Moving between parts of one page
+ * keeps the page (it is not rebuilt, and focus stays where it is), and the
+ * back button moves between them.
+ */
+let ownsParts: (path: string) => boolean = () => false
+
+/** Tells the router which page paths own parts (the app's simulations). */
+export function setPartOwners(owns: (path: string) => boolean): void {
+  ownsParts = owns
+}
+
+/** A page path split into the page that owns it and its part (null for the page itself). */
+export function splitPart(path: string): { page: string; part: string | null } {
+  if (ownsParts(path)) return { page: path, part: null }
+  const i = path.lastIndexOf('/')
+  if (i > 0 && ownsParts(path.slice(0, i))) return { page: path.slice(0, i), part: path.slice(i + 1) }
+  return { page: path, part: null }
+}
+
+/** Same route, ignoring which section of the home page is in view, and which part of a page. */
 export function routeKey(route: Route): string {
-  return route.kind === 'page' ? `page:${route.path}` : 'home'
+  return route.kind === 'page' ? `page:${splitPart(route.path).page}` : 'home'
 }
 
 let current = parseHash(typeof location === 'undefined' ? '' : location.hash)

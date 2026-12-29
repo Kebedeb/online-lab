@@ -147,10 +147,9 @@ export function handlesFor(s: Settings, shape: Shape, axis: [number, number]): H
       out.push({ id: 'field', x: xe, y: d + F * xe, axis: 'y', value: (_x, y) => (y - d) / xe })
       return out
     }
-    case 'hydrogen': {
-      const R = n('radius')
-      return [{ id: 'radius', x: R, y: mid, axis: 'x', value: (x) => x }]
-    }
+    case 'hydrogen':
+      // Nothing to change: hydrogen's levels come from their formulas.
+      return []
     default:
       return []
   }

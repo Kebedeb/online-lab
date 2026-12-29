@@ -432,6 +432,18 @@ describe('levels with no solution', () => {
     expect(levels()).toBe(6)
   })
 
+  it('leave no empty "Values" heading after a failed load', async () => {
+    const solver = fakeSolver()
+    await renderLab(solver)
+    await act(async () => {
+      solver.failLoad()
+      await Promise.resolve()
+    })
+    expect(screen.getByRole('heading', { name: 'Values' })).toBeTruthy()
+    fireEvent.change(field('Depth'), { target: { value: '20' } })
+    expect(screen.queryByRole('heading', { name: 'Values' })).toBeNull()
+  })
+
   it('are hidden when these settings could not be solved, and only for them', async () => {
     const solver = fakeSolver()
     let fail = false

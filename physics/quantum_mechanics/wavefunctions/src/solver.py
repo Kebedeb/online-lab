@@ -72,6 +72,8 @@ class Solution:
     bound: np.ndarray
     #: True for levels the box states resolve well (see resolved_levels).
     resolved: np.ndarray
+    #: True for levels accurate enough to list on the page (see listed_levels).
+    listed: np.ndarray = None
     #: False when the potential holds more bound levels than these box
     #: states can resolve, so the highest ones may be missing (see states_for).
     complete: bool = True
@@ -147,10 +149,10 @@ def on_grid(vectors, K, L):
     return (-np.sqrt(2 / L) * np.fft.rfft(A, axis=0).imag).T
 
 
-def grid(potential, n_states):
+def grid(potential, n_states, per_state=GRID_PER_STATE):
     """An even grid over the view and the region, with the region's ends on grid points."""
     a, b = potential.region
-    K = GRID_PER_STATE * n_states
+    K = per_state * n_states
     h = (b - a) / K
     va, vb = potential.view
     left = int(np.ceil(max(0.0, a - va) / h - 1e-9))
@@ -264,6 +266,27 @@ def resolved_levels(energies, V_min, mass, n_states, L):
     return (energies - V_min) < (HBAR2_2M / mass) * k**2
 
 
+#: A level is listed when less than this much of it lies in the highest
+#: TOP_SHARE of the box states: more box states would then hardly change it.
+#: Sharp edges leave small weights in the high box states, so a stricter
+#: cut (1e-6) dropped real levels (the default finite well kept 2 of 6 in a
+#: quick solve); at 1e-3 none of 129 tested potentials lost a level among
+#: their lowest 30, and the worst energy error stayed as before.
+LISTED_TAIL = 1e-3
+TOP_SHARE = 0.1
+
+
+def listed_levels(vectors):
+    """Levels worth listing: almost none of their weight is in the highest
+    box states. The wavenumber rule (resolved_levels) compared each energy
+    with the lowest sampled potential, which hid every hydrogen level (its
+    potential is -1,150 eV in the cell beside the nucleus) and most V-shaped
+    levels in quick solves, though they were accurate."""
+    N = vectors.shape[0]
+    m = max(1, int(round(TOP_SHARE * N)))
+    return np.sum(vectors[N - m :, :] ** 2, axis=0) < LISTED_TAIL
+
+
 def rim_wavenumber(potential, mass):
     """For a potential whose limit is the continuum's edge: the largest
     wavenumber any bound level reaches, k = sqrt(2m (limit - V_min)) / hbar
@@ -298,13 +321,13 @@ def states_for(potential, mass, base, most):
     return int(min(most, max(base, need)))
 
 
-def solve(potential, mass=1.0, n_states=ACCURATE):
+def solve(potential, mass=1.0, n_states=ACCURATE, grid_per_state=GRID_PER_STATE):
     if not (10 <= n_states <= 1000):
         raise ValueError("The number of box states must be between 10 and 1,000.")
     _, Vc = cell_values(potential, *potential.region, CELLS_PER_STATE * n_states)
     H = hamiltonian(potential, mass, n_states, Vc=Vc)
     energies, vectors = np.linalg.eigh(H)
-    x, i0, i1, dx = grid(potential, n_states)
+    x, i0, i1, dx = grid(potential, n_states, grid_per_state)
     sol = Solution(
         potential=potential,
         mass=mass,
@@ -336,6 +359,7 @@ def solve(potential, mass=1.0, n_states=ACCURATE):
     sol.psi = psi
     sol.bound = bound_levels(potential, energies, psi, i0, i1, dx, Vc, mass)
     sol.resolved = resolved_levels(energies, float(np.min(Vc)), mass, n_states, b - a)
+    sol.listed = listed_levels(sol.vectors)
     need = states_needed(potential, mass)
     sol.complete = need is None or n_states >= need
     return sol
