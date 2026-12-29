@@ -12,12 +12,15 @@ Pyodide and the site's Python runner (`web/src/runners/python/`). The sum
 above is computed for every animation frame by `src/animate.ts`, in
 TypeScript, because it must run 60 times a second.
 
-The lab's page is `web/src/views/physics/quantum_mechanics/wavefunctions/`
-(the "Bound states" screen, step 2 of the plan). The plain test page from
+The lab's page is `web/src/views/physics/quantum_mechanics/wavefunctions/`,
+with two tabs: "Bound states" (step 2 of the plan) and "Superposition"
+(step 3). Both can measure the particle's position. The plain test page from
 step 1 is still at `#/test/wavefunctions` (not linked from anywhere).
 `src/potentials.ts` is a TypeScript copy of the potentials, so the page can
 draw them before Python has loaded, and `src/drawing.ts` holds the rules for
-drawing a potential by hand (below).
+drawing a potential by hand (below). `src/hydrogen.ts` holds hydrogen's exact
+levels and `src/mix.ts` the arithmetic of mixes and measurements, both in
+TypeScript because they need no solve.
 
 ## Units
 
@@ -207,6 +210,138 @@ random widths, depths and masses, plus corner cases), quick and accurate:
 - wells with more than about 25 levels can reach the 400-state cap; they
   are reported as incomplete, never silently short.
 
+## Which levels are listed
+
+A level is listed (shown on the page) when less than **10⁻³** of its weight
+lies in the top 10% of the box states (`listed_levels` in `src/solver.py`).
+A level with more than that is not converged in this basis. Weight in the
+highest states is the direct sign of that, so this is the rule for the list.
+
+The older rule compares a level's wavenumber with the highest box state's,
+measured from the lowest V on the grid. It stays as `resolved` and still
+decides whether a moving packet is resolved. As a rule for listing levels it
+failed in two places:
+
+- **Hydrogen**: the lowest V on the grid is about −1,150 eV near r = 0, so
+  every ℓ = 0 level was marked unresolved and the graph was blank.
+- **V-shaped well, quick**: it hid 20 of 30 levels that agree with the
+  accurate solve to 10⁻⁴ eV.
+
+A threshold of 10⁻⁶ hides real levels: at 10⁻⁶ the default finite well drops
+from 6 levels to 2 in a quick solve, because sharp edges leave small weights
+in the high states. With 10⁻³, none of 129 tested potentials loses any of its
+first 30 levels, quick or accurate, and the worst energy error is no larger
+than with the old rule.
+
+`web/.../wavefunctions/levels.node.test.ts` runs the real solver in Pyodide.
+It checks that every ready-made potential at its defaults, quick and
+accurate, shows all its bound levels and at least one. It also checks 60
+finite wells (width 0.2–10 nm, depth 0.5–50 eV, mass 0.1–5 mₑ): the shown
+levels must equal the bound ones among the first 30, with at least one shown
+when the depth is 5 eV or more. The 0.2 nm, 0.5 eV, 0.1 mₑ well really has
+no level more than 0.015 eV below its rim.
+
+## Hydrogen on the page (`src/hydrogen.ts`)
+
+The page does not solve hydrogen. It shows the six lowest ℓ = 0 levels from
+the exact formulas:
+
+  Eₙ = −13.606 eV / n²     (−13.606, −3.401, −1.512, −0.850, −0.544, −0.378 eV)
+
+  u(r) = r·R(r) = 2/(n^(5/2) a₀^(3/2)) · r · e^(−ρ/2) · L¹ₙ₋₁(ρ),   ρ = 2r/(n a₀)
+
+Here a₀ = 0.05292 nm, and L¹ is the associated Laguerre polynomial. The grid
+runs from 0 to 10 nm in steps of 0.002 nm, fine enough near the nucleus.
+`tests/hydrogen.test.ts` checks:
+
+- the energies, to 0.001 eV;
+- normalization and orthogonality, to 0.001;
+- n − 1 nodes;
+- ⟨r⟩ = 1.5 n² a₀, to 0.5%.
+
+The graph's distance axis ends where 99.8% of the probability of the level
+shown (for a mix, its highest level) lies closer to the nucleus. That is well under 1 nm for
+n = 1 and about 6 nm for n = 6. The axis eases between the two when the level
+changes. Hydrogen has no settings, cannot keep Ψ through a change, and has no
+"measure this one", because u(r) is not a full position in one dimension.
+The Python solver still offers hydrogen (with ℓ and a region) for its own
+tests.
+
+## Mixes (`src/mix.ts`)
+
+A mix is a list of up to 10 levels, each with a share |cₙ|² and a phase. The
+shares always total 100%:
+
+- moving one share rescales the others in proportion;
+- an added level gets 1/n of the total (n levels after adding), and the
+  others are rescaled;
+- removing one rescales the rest.
+
+`tests/mix.test.ts` checks:
+
+- **Infinite well, 1 nm, ψ₁ + ψ₂**: ⟨x⟩ starts 0.180 nm left of the center,
+  is 0.180 nm right of it half a period later, and the period is
+  h/(E₂ − E₁) = 3.666 fs.
+- **Harmonic well, sloshing packet**: it returns to its start after one
+  classical period 2π/ω.
+- **Long times**: ⟨E⟩ and the total probability stay constant to 10⁻⁹.
+- **Measurements**: 100,000 seeded ones (mulberry32, then inverse sampling
+  of |Ψ|² on the grid) agree with a lopsided |Ψ|².
+
+The **sloshing packet** is a Gaussian at rest with the ground state's width.
+It is centered 2.5 widths to the left of ⟨x⟩ of the ground state and written
+in the listed levels. It is offered only when those levels hold at least 95%
+of it.
+
+**Play rate.** At 1×:
+
+- **One level**: turns once in 4 s.
+- **A mix**: one full back-and-forth between its two largest shares,
+  h/|Eₐ − E_b|, takes 4 s.
+- **Re or Im shown**: playing slows so that no level with a share above 10⁻³
+  turns more than 4 times a second. The "1 s = … fs" label always gives the
+  real rate.
+
+The fixed height of |Ψ|² is (Σ|cₙ| max|ψₙ|)², the most the mix can ever
+reach.
+
+## After a measurement, and "Keep Ψ" (wide region)
+
+After a position measurement the state is a narrow hump at rest, at the
+result. Its width σ is 2% of the visible width, so it looks the same and
+costs the same in every well. It is made of many levels, including unbound
+ones in an open well. Those have to be solved in a region wider than the
+graph, or the hump would reflect from the edges of the solve's box, which
+are not drawn. `collapse_wide` and `keep_wide` in `src/states.py`:
+
+- **The region**: 4 times the visible width, around the view, with **300**
+  box states and 4 grid points per state. A potential with walls (infinite
+  well, drawn potential) keeps its own region; its walls are drawn, so a
+  reflection from them is real.
+- **The pause**: `escape_time` finds the first time when more than 10⁻³ of
+  the probability is in the outer 15% of the wide region. The page pauses
+  there and says "Left the graph", before anything can reflect from a
+  hidden edge. Infinite and harmonic wells never pause.
+- **Keep Ψ**: Ψ at the moment of a change is written in the new potential's
+  levels in the same wide region, so a part that becomes unbound can leave
+  the well. The page then pauses the same way. The share that the levels
+  cannot hold is reported as **unrepresented**. It is about the cut, not
+  about unbound parts. The page says so when it is more than 1%.
+
+300 states are enough. For the default finite well, a 0.05 nm hump in a
+12 nm region matches 1,000 states to within 1% of the peak up to 0.4 fs
+(`tests/test_free.py`). That file also checks:
+
+- **A collapse** in finite, double, stepped and Pöschl–Teller wells matches
+  a region twice as wide, up to the pause.
+- **The pause** comes before the edges are reached.
+- **Keep Ψ** changes Ψ (in amplitude) by no more than the reported
+  unrepresented share plus 10⁻³.
+- **Energy** is conserved.
+
+A solve takes 120–330 ms in Python on an ordinary laptop. In the browser,
+from the click to the new state, it takes 170–220 ms.
+
 ## Drawing a potential (`src/drawing.ts`)
 
 A drawing is 160 columns over 4 nm, each with one energy from −10 to 10 eV,
@@ -231,9 +366,14 @@ this, including 200 random strokes that must give valid `drawn` settings.
   held at all by 200 states over 60 nm (a ±10 nm view). The state reports
   both cases (`unrepresented`, `unresolved`). The moving-particle tab
   (step 4) has to choose N from the packet's energy and the region's size.
-- **Hydrogen** uses a region of 3 nm by default: wider regions spread the
-  200 box states too thinly near r = 0 for the ground state (at 4 nm its
-  error is 0.055 eV). Only levels that fit inside the region are bound.
+- **Hydrogen, in the Python solver**, uses a region of 3 nm by default.
+  Wider regions spread the 200 box states too thinly near r = 0 for the
+  ground state (at 4 nm its error is 0.055 eV), and only levels that fit
+  inside the region are bound. The page does not use this solve: it uses
+  the exact levels (above).
+- **After a measurement in an open well**, playing stops when the particle
+  reaches the edge of the wide region ("Left the graph"). The page cannot
+  follow it further.
 - **Tilted wells** (several wells with a field): each level sits mostly in
   one well, and its tails in the others are about 10⁻⁵ of its peak, so its
   nodes there cannot be counted reliably. The energies are still right.

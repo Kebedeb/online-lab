@@ -75,6 +75,7 @@ def solve(settings):
         "psi": sol.psi,
         "bound": int(np.sum(sol.bound)),
         "resolved": sol.resolved,
+        "listed": sol.listed,
         "complete": bool(sol.complete),
         "region": list(p.region),
         "view": list(p.view),
@@ -135,3 +136,15 @@ def averages(solve_id, c_re, c_im, t, region=None):
 
 def measure(solve_id, c_re, c_im, t, count, seed):
     return states.measure(_get(solve_id), _c(c_re, c_im), float(t), count, seed)
+
+
+def collapse_wide(settings, visible, x0, width=None):
+    """After a position measurement at x0: the narrow hump in the levels of a
+    wide region, including unbound ones (see states.py)."""
+    return states.collapse_wide(settings, [float(v) for v in visible], float(x0), width)
+
+
+def keep_psi(settings, visible, x, re, im):
+    """"Keep Psi when the potential changes": Psi (samples on a grid) in the
+    new potential's levels in a wide region (see states.py)."""
+    return states.keep_wide(settings, [float(v) for v in visible], x, re, im)

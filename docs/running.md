@@ -91,7 +91,7 @@ On a phone the bar wraps into rows and the bench scrolls sideways when the exper
 
 ### Trying the Wavefunctions lab
 
-Open **Wavefunctions** from the list (Physics → Quantum mechanics), or go to <http://localhost:5173/#/physics/quantum_mechanics/wavefunctions>. Like the Stern–Gerlach lab, it has no explanation text; the physics is in `physics/quantum_mechanics/wavefunctions/README.md`.
+Open **Wavefunctions** from the list (Physics → Quantum mechanics), or go to <http://localhost:5173/#/physics/quantum_mechanics/wavefunctions>. Like the Stern–Gerlach lab, it has no explanation text; the physics is in `physics/quantum_mechanics/wavefunctions/README.md`. It has two tabs under the title, **Bound states** and **Superposition**; the address ends in `/superposition` on the second, and the browser's Back button returns to the first.
 
 **What you should see first:** a finite well (a white box shape, its floor at 0 eV and its rim at 10 eV) with six gray energy levels, the lowest one amber, and below it an amber hump: where the particle is likely to be. The levels appear at once, before the solver has loaded; a small "Loading the solver" line sits at the bottom of the right panel for a few seconds the first time, then disappears.
 
@@ -105,6 +105,16 @@ Open **Wavefunctions** from the list (Physics → Quantum mechanics), or go to <
 6. Press **Play** (or Space). The wavefunction turns once about every 4 seconds at 1×; "1 s = X fs" says how much real time that is. For a single level, |Ψ|² does not move, and "Stationary state" appears beside the time: that is the physics, not a fault. **Step** moves on a little, **Restart** returns to 0 fs. Changing the potential or the level also returns to 0 fs.
 7. Drag across the |Ψ|² graph to choose a region: the panel shows its limits and the chance of finding the particle there. Drag its green edges to adjust it; **Clear region** removes it.
 8. **?** shows a short help card. **Reset** returns everything to the opening.
+9. Choose **Hydrogen** in the list of potentials: six levels, from −13.606 eV down to −0.378 eV, and no settings. The graphs show the radial wavefunction u(r) and its density against the distance from the nucleus; the axis widens as you go up the levels (about 6 nm at level 6).
+
+**Measuring (both tabs):** in the play bar, choose **1** or **1,000** and press **Measure many**: faint gray bars appear behind |Ψ|², one measurement each on a fresh copy, and pressing again adds more. Play, Step, Restart or any change clears them. **Measure this one** measures once: Ψ becomes a narrow hump where the particle was found, and the panel shows **After measurement** with a **Back to before the measurement** button. Press Play to watch the hump spread. In an open well playing stops by itself with "Left the graph" when the particle reaches the edge of what can be followed; that is expected. Hydrogen has no **Measure this one**.
+
+**The Superposition tab:**
+
+1. It opens on **ψ₁ + ψ₂** already playing (paused if your system asks for reduced motion): the hump sloshes from side to side. The levels in the mix are amber on the upper graph (brighter for a bigger share), and a dashed line marks the average energy ⟨E⟩.
+2. **Mix** offers ready-made mixes and **Custom**. A mix that the potential cannot make is grayed out with a reason, such as "(needs 3 levels)".
+3. In Custom, each level has an **Amount** (its share, %) and a **Phase** (degrees); type a number or drag. The shares always add up to 100%. Click a level on the upper graph, or use **Add level**, to add it (up to 10); **×** removes one, except the last.
+4. Change the potential: the same levels and amounts are kept and time returns to 0 fs. If a level no longer exists, it is removed and a note says so. Tick **Keep Ψ when the potential changes** to keep the wavefunction itself instead.
 
 If the solver cannot load (for example offline on a first visit), a box says so and offers **Retry**; the saved opening levels can still be explored. If you change the potential then, its levels are hidden (the panel says "No levels for these settings yet"), because the old ones belong to another potential.
 

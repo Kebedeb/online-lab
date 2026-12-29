@@ -121,6 +121,9 @@ Each quantity has one color and one line style everywhere in the lab: curve, leg
 | Phase of Ψ | cyan → amber → coral → violet around the circle | fills the area under \|Ψ\| |
 | Classically forbidden | a faint tint | |
 | Beyond a hard wall | hatching, with the wall as a solid line | |
+| Levels in a mix | `--q1` amber | solid, 2 px, glow; brighter for a larger share (opacity 0.3 + 0.7 × share ÷ largest share) |
+| Average energy ⟨E⟩ | `--text` | dashed 8/6, 1 px, no glow; label "⟨E⟩" at the left end |
+| Measurements | `--text` at 0.2 opacity | filled bars behind \|Ψ\|², on its scale; legend "Measurements (N)" |
 
 - The glow follows the line's own dashes and dots, so dashed and dotted lines stay distinct.
 - The phase has a round color key with 0°, 90°, 180° and 270° marked. Colors run counterclockwise from 0° at the right: cyan, amber (90°), coral (180°), violet (270°).

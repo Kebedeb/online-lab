@@ -12,6 +12,8 @@ export interface LegendItem {
   area?: boolean
   /** A hatched swatch (beyond a hard wall). */
   hatched?: boolean
+  /** A fainter filled swatch (measurement bars). */
+  faint?: boolean
   dim?: boolean
 }
 
@@ -28,7 +30,7 @@ export function LineSample({ item }: { item: LegendItem }) {
           <path d="M-2 13 L8 1 M6 13 L16 1 M14 13 L24 1 M22 13 L32 1" stroke={stroke} strokeWidth="1" />
         </>
       ) : item.area ? (
-        <rect x="1" y="1" width="28" height="12" fill={stroke} opacity="0.35" />
+        <rect x="1" y="1" width="28" height="12" fill={stroke} opacity={item.faint ? 0.2 : 0.35} />
       ) : (
         <>
           {item.glow && (

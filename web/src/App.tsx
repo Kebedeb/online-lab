@@ -1,5 +1,5 @@
 import { lazy, Suspense, useLayoutEffect } from 'react'
-import { type Route, routeKey, useHashRoute } from './common/hashRoute'
+import { type Route, routeKey, setPartOwners, splitPart, useHashRoute } from './common/hashRoute'
 import { MessagePage } from './common/SimulationLayout'
 import { HomePage } from './home/HomePage'
 import { SITE_NAME } from './site'
@@ -8,6 +8,9 @@ import { simulationPath } from './simulations/schema'
 import { SimulationPage } from './simulations/SimulationPage'
 import { isTestPath, TestPage, testPageTitle } from './test-pages/TestPage'
 
+// A simulation's page owns the addresses one segment below it (its tabs).
+setPartOwners((path) => simulations.some((s) => simulationPath(s) === path))
+
 // Small, and only for the few who open it: loaded when opened.
 const CreditsPage = lazy(() => import('./credits/CreditsPage'))
 
@@ -15,7 +18,8 @@ function titleFor(route: Route): string {
   if (route.kind === 'home') return SITE_NAME
   if (route.path === 'credits') return `Credits – ${SITE_NAME}`
   if (isTestPath(route.path)) return `${testPageTitle(route.path)} – ${SITE_NAME}`
-  const sim = simulations.find((s) => simulationPath(s) === route.path)
+  const page = splitPart(route.path).page
+  const sim = simulations.find((s) => simulationPath(s) === page)
   return `${sim ? sim.name : 'Page not found'} – ${SITE_NAME}`
 }
 
@@ -59,8 +63,8 @@ export default function App() {
     return (
       <SimulationPage
         key={key}
-        path={route.path}
-        simulation={simulations.find((s) => simulationPath(s) === route.path)}
+        path={splitPart(route.path).page}
+        simulation={simulations.find((s) => simulationPath(s) === splitPart(route.path).page)}
       />
     )
   }

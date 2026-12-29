@@ -31,6 +31,8 @@ export interface SolverState {
   /** A message when solving the current settings failed (null otherwise, also while they are being solved). */
   error: string | null
   retry: () => void
+  /** Calls another solver function once it has loaded (null while not ready). Resolves with null when a newer call replaced it. */
+  request: (<T>(fn: string, args: unknown[], lane: string) => Promise<T | null>) | null
 }
 
 /**
@@ -43,6 +45,8 @@ export function useSolver(
   quality: 'quick' | 'accurate',
   opening: Solution,
   makeSolver: () => Solver = defaultSolver,
+  /** Levels known without solving (hydrogen): no solve is asked for while it is given. */
+  exact: Solution | null = null,
 ): SolverState {
   const solver = useRef<Solver | null>(null)
   const [status, setStatus] = useState<SolverStatus>('loading')
@@ -90,7 +94,7 @@ export function useSolver(
   }, [])
 
   useEffect(() => {
-    if (status !== 'ready' || !solver.current) return
+    if (exact || status !== 'ready' || !solver.current) return
     const last = asked.current
     if (key === last.key && (last.quality === 'accurate' || quality === 'quick')) return
     asked.current = { key, quality }
@@ -108,7 +112,7 @@ export function useSolver(
       })
     // settings is represented by key
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, key, quality])
+  }, [status, key, quality, exact])
 
   const retry = useCallback(() => {
     setStatus('loading')
@@ -116,6 +120,14 @@ export function useSolver(
     setAttempt((a) => a + 1)
   }, [])
 
+  const request = useCallback(
+    <T,>(fn: string, args: unknown[], lane: string): Promise<T | null> =>
+      solver.current
+        ? solver.current.call<T>(fn, args as never, lane).then((r) => (r.status === 'done' ? (r.value as T) : null))
+        : Promise.reject(new Error('The solver is not ready.')),
+    [],
+  )
+  if (exact) return { status, progress, solution: exact, error: null, retry, request: status === 'ready' ? request : null }
   const error = failed !== null && failed.key === key ? failed.message : null
-  return { status, progress, solution, error, retry }
+  return { status, progress, solution, error, retry, request: status === 'ready' ? request : null }
 }

@@ -54,13 +54,8 @@ function forbidden(shape: Shape, range: [number, number], E: number, n = 600): [
 }
 
 function walls(ctx: CanvasRenderingContext2D, f: Frame, shape: Shape, p: Palette) {
-  if (shape.radial) {
-    // Hydrogen is solved inside a sphere: its wall is at the largest distance.
-    hatch(ctx, f, shape.region[1], f.x1, p.line)
-    wall(ctx, f, shape.region[1], p.text)
-    return
-  }
-  if (!shape.walls) return
+  // Hydrogen has no wall: its levels come from their formulas, with no edge.
+  if (!shape.walls || shape.radial) return
   hatch(ctx, f, f.x0, shape.region[0], p.line)
   hatch(ctx, f, shape.region[1], f.x1, p.line)
   wall(ctx, f, shape.region[0], p.text)
@@ -92,6 +87,14 @@ export interface Drawing {
   empty: boolean
 }
 
+/** A superposition on the energy graph: each level's share, and the average energy. */
+export interface MixMarks {
+  /** Share of each level (0 for levels not in the mix). */
+  shares: Float64Array
+  /** The average energy ⟨E⟩ (eV). */
+  mean: number
+}
+
 export interface EnergyGraphProps {
   palette: Palette | null
   shape: Shape
@@ -116,12 +119,16 @@ export interface EnergyGraphProps {
   onHandleStep: (id: string, steps: number) => void
   drawing: Drawing | null
   onStroke: (x: number, v: number, phase: 'start' | 'move' | 'end') => void
+  /** A superposition (Superposition tab, or after a measurement): its levels light up by share. */
+  mix?: MixMarks | null
 }
 
 export function EnergyGraph(props: EnergyGraphProps) {
   const { palette: p, shape, solution, stale, range, energy, level, pointer, count: n, drawing } = props
+  const mix = props.mix ?? null
   const E = solution.energies
-  const sel = level < n ? E[level] : null
+  const sel = !mix && level < n ? E[level] : null
+  const inMix = (i: number) => (mix ? (mix.shares[i] ?? 0) > 0 : i === level)
   const [openGroup, setOpenGroup] = useState<number[] | null>(null)
   const frameFor = (w: number, h: number) => makeFrame(w, h, range, energy, props.xAxis ? AXIS_BOTTOM : NO_AXIS_BOTTOM)
 
@@ -136,11 +143,16 @@ export function EnergyGraph(props: EnergyGraphProps) {
     // Between hard walls, the levels stop at the walls.
     const from = shape.walls ? Math.max(f.x0, shape.region[0]) : f.x0
     const to = shape.walls || shape.radial ? Math.min(f.x1, shape.region[1]) : f.x1
+    const most = mix ? Math.max(...Array.from(mix.shares.subarray(0, n)), 1e-12) : 1
     for (let i = 0; i < n; i++) {
       if (E[i] < energy[0] || E[i] > energy[1]) continue
-      const isSel = i === level
-      hline(ctx, f, E[i], isSel ? { color: p.density, width: 2, glow: true, alpha } : { color: p.control, width: 1, alpha: 0.9 * alpha }, from, to)
+      const share = mix ? (mix.shares[i] ?? 0) : i === level ? 1 : 0
+      // Levels in a mix light up, brighter for a larger share.
+      const lit = share > 0 ? (mix ? 0.3 + 0.7 * (share / most) : 1) : 0
+      hline(ctx, f, E[i], lit > 0 ? { color: p.density, width: 2, glow: true, alpha: lit * alpha } : { color: p.control, width: 1, alpha: 0.9 * alpha }, from, to)
     }
+    // The average energy: a thin separate line (it stays still while playing).
+    if (mix && mix.mean >= energy[0] && mix.mean <= energy[1]) hline(ctx, f, mix.mean, { color: p.text, width: 1, style: 'dashed', alpha: 0.85 * alpha }, from, to)
     // The potential: a solid, neutral light line.
     const { xs, vs } = sampleShape(shape, range, Math.max(200, Math.round(w)))
     curve(ctx, f, xs, vs, { color: p.text, width: 1.75 }, true)
@@ -153,12 +165,19 @@ export function EnergyGraph(props: EnergyGraphProps) {
   }
 
   const legend: LegendItem[] = [
-    { label: 'Potential V(x)', color: '--text', width: 1.75 },
+    { label: shape.radial ? 'Potential V(r)' : 'Potential V(x)', color: '--text', width: 1.75 },
     { label: 'Energy levels', color: '--control', width: 1 },
-    { label: 'Selected level', color: '--q1', width: 2, glow: true },
-    { label: 'Classically forbidden', color: '--muted', area: true },
+    ...(mix
+      ? [
+          { label: 'Levels in the mix', color: '--q1', width: 2, glow: true } as LegendItem,
+          { label: 'Average energy ⟨E⟩', color: '--text', width: 1, style: 'dashed' } as LegendItem,
+        ]
+      : [
+          { label: 'Selected level', color: '--q1', width: 2, glow: true } as LegendItem,
+          { label: 'Classically forbidden', color: '--muted', area: true } as LegendItem,
+        ]),
   ]
-  if (shape.walls || shape.radial) legend.push({ label: 'Beyond the wall', color: '--line', hatched: true })
+  if (shape.walls && !shape.radial) legend.push({ label: 'Beyond the wall', color: '--line', hatched: true })
 
   const readout = pointer !== null && pointer >= shape.region[0] && pointer <= shape.region[1] ? `V = ${signed(vAt(shape, pointer), 2)} eV` : null
   const drawingHere = drawing !== null
@@ -174,11 +193,18 @@ export function EnergyGraph(props: EnergyGraphProps) {
         label={drawingHere ? 'Drawing area: drag to draw the potential' : 'Potential and energy levels'}
         description={
           (n > 0
-            ? `${n} bound level${n === 1 ? '' : 's'}. Selected: ${levelName(level)} at ${signed(E[level] ?? 0, 3)} eV. `
+            ? mix
+              ? `${n} bound level${n === 1 ? '' : 's'}. In the mix: ${Array.from({ length: n }, (_, i) => i)
+                  .filter(inMix)
+                  .map(levelName)
+                  .join(', ')}. Average energy ${signed(mix.mean, 3)} eV. `
+              : `${n} bound level${n === 1 ? '' : 's'}. Selected: ${levelName(level)} at ${signed(E[level] ?? 0, 3)} eV. `
             : 'No bound states. ') +
           (drawingHere
             ? 'Left and right arrows move along the drawing, up and down arrows raise and lower it there. Page up and page down choose a level.'
-            : 'Use the up and down arrow keys to choose a level.')
+            : mix
+              ? 'Click a level, or its label, to add it to the mix or take it out.'
+              : 'Use the up and down arrow keys to choose a level.')
         }
         draw={draw}
         focusable
@@ -217,11 +243,17 @@ export function EnergyGraph(props: EnergyGraphProps) {
           const f = frameFor(w, h)
           return (
             <>
+              {mix && mix.mean >= energy[0] && mix.mean <= energy[1] && (
+                <span className="wf-mean-label reading" style={{ top: f.py(mix.mean), left: f.left + 6 }} aria-hidden="true">
+                  ⟨E⟩
+                </span>
+              )}
               <LevelLabels
                 f={f}
                 energies={E}
                 count={n}
                 level={level}
+                inMix={inMix}
                 stale={stale}
                 energy={energy}
                 avoid={props.handles.map((h) => [Math.min(f.right, Math.max(f.left, f.px(h.x))), Math.min(f.bottom, Math.max(f.top, f.py(h.y)))])}
@@ -260,6 +292,8 @@ function LevelLabels(props: {
   energies: Float64Array
   count: number
   level: number
+  /** Whether a level is selected, or in the mix. */
+  inMix: (i: number) => boolean
   stale: boolean
   energy: [number, number]
   /** Handle positions (px) that labels move left of, so neither covers the other. */
@@ -268,7 +302,7 @@ function LevelLabels(props: {
   onOpen: (g: number[] | null) => void
   onPick: (n: number) => void
 }) {
-  const { f, energies, count, level, stale, open, onOpen, onPick } = props
+  const { f, energies, count, level, inMix, stale, open, onOpen, onPick } = props
   const listRef = useRef<HTMLUListElement>(null)
   const narrow = f.width < NARROW
   // Close the list on Escape or a click elsewhere.
@@ -312,7 +346,7 @@ function LevelLabels(props: {
         const single = g.levels.length === 1
         const first = g.levels[0]
         const last = g.levels[g.levels.length - 1]
-        const has = g.levels.includes(level)
+        const has = g.levels.some(inMix)
         // On a phone the margin is narrow: "E₁–₈" instead of "E₁–E₈".
         const text = single ? name(first) : `${levelName(first)}–${narrow ? levelName(last).slice(1) : levelName(last)}`
         const isOpen = open !== null && open[0] === first
@@ -333,7 +367,7 @@ function LevelLabels(props: {
               <ul className="wf-level-list" ref={listRef} aria-label={`Levels ${first + 1} to ${last + 1}`}>
                 {g.levels.map((i) => (
                   <li key={i}>
-                    <button type="button" className="wf-level-list__item reading" aria-current={i === level} onClick={() => onPick(i)}>
+                    <button type="button" className={`wf-level-list__item reading ${inMix(i) ? 'wf-level-list__item--in' : ''}`} aria-current={i === level} onClick={() => onPick(i)}>
                       <span>{levelName(i)}</span>
                       <span>{signed(energies[i], 4)} eV</span>
                     </button>
@@ -431,6 +465,9 @@ function HandleButton(props: {
       }}
     >
       <span className="wf-handle__mark" aria-hidden="true" />
+      <span className="wf-handle__name" aria-hidden="true">
+        {spec.label}
+      </span>
     </button>
   )
 }
@@ -475,6 +512,16 @@ export interface WaveGraphProps {
   /** The chosen region (density graph only). */
   region?: [number, number] | null
   onRegion?: (r: [number, number] | null, phase: 'move' | 'end') => void
+  /** Measurement results (density graph only): bars on the same scale as |Ψ|². */
+  bars?: Bars | null
+}
+
+/** Measurement results as bars: `heights` per nm, in equal bins from `lo`. */
+export interface Bars {
+  heights: Float64Array
+  lo: number
+  width: number
+  count: number
 }
 
 export function WaveGraph(props: WaveGraphProps) {
@@ -485,21 +532,26 @@ export function WaveGraph(props: WaveGraphProps) {
   const top = density ? peak * peak * 1.12 || 1 : peak * 1.12 || 1
   const y: [number, number] = density ? [0, top] : [-top, top]
   const frameFor = (w: number, h: number) => makeFrame(w, h, range, y, props.xAxis ? AXIS_BOTTOM : NO_AXIS_BOTTOM)
-  const title = density ? 'Probability density' : 'Wavefunction'
-  const yTitle = density ? 'Probability density |Ψ|² (1/nm)' : 'Wavefunction Ψ (1/√nm)'
+  // Hydrogen: the chance per nm of distance from the nucleus, and u(r) = r R(r).
+  const radial = shape.radial
+  const title = density ? (radial ? 'Radial probability density' : 'Probability density') : radial ? 'Radial wavefunction u(r)' : 'Wavefunction'
+  const yTitle = density ? (radial ? 'Radial probability density |u|² (1/nm)' : 'Probability density |Ψ|² (1/nm)') : radial ? 'Radial wavefunction u(r) (1/√nm)' : 'Wavefunction Ψ (1/√nm)'
   const dragFrom = useRef<number | null>(null)
   const empty = props.count === 0
+  const bars = density ? (props.bars ?? null) : null
 
   const draw = (ctx: CanvasRenderingContext2D, w: number, h: number) => {
     if (!p) return
     const f = frameFor(w, h)
     walls(ctx, f, shape, p)
     // On a phone the graph's own title already names it, so the axis gives the symbol and unit.
-    const yShort = density ? '|Ψ|² (1/nm)' : 'Ψ (1/√nm)'
+    const yShort = density ? (radial ? '|u|² (1/nm)' : '|Ψ|² (1/nm)') : radial ? 'u (1/√nm)' : 'Ψ (1/√nm)'
     axes(ctx, f, p, { y: f.width < NARROW ? yShort : yTitle, yShort, x: props.xAxis ? props.xTitle : undefined, xNumbers: props.xAxis }, !density)
     const alpha = stale ? 0.3 : 1
     if (!empty) {
       if (density) {
+        // Measurement results, faint, behind the curve and on its scale.
+        if (bars) drawBars(ctx, f, bars, p.text, 0.2 * alpha)
         const d = new Float64Array(N)
         for (let i = 0; i < N; i++) d[i] = re[i] * re[i] + im[i] * im[i]
         if (region) fillUnder(ctx, f, x, d, region, p.region, 0.3 * alpha)
@@ -540,13 +592,17 @@ export function WaveGraph(props: WaveGraphProps) {
   }
 
   const legend: LegendItem[] = density
-    ? [{ label: 'Probability density |Ψ|²', color: '--q1', glow: true }, ...(region ? [{ label: 'Chosen region', color: '--q4', area: true } as LegendItem] : [])]
+    ? [
+        { label: radial ? 'Radial probability density |u|²' : 'Probability density |Ψ|²', color: '--q1', glow: true },
+        ...(bars ? [{ label: `Measurements (${bars.count.toLocaleString('en-US')})`, color: '--text', area: true, faint: true } as LegendItem] : []),
+        ...(region ? [{ label: 'Chosen region', color: '--q4', area: true } as LegendItem] : []),
+      ]
     : []
 
   let readout: string | null = null
   if (pointer !== null && !empty) {
     const i = Math.max(0, Math.min(N - 1, Math.round((pointer - x[0]) / solution.dx)))
-    if (density) readout = `|Ψ|² = ${(re[i] * re[i] + im[i] * im[i]).toFixed(3)} /nm`
+    if (density) readout = `${radial ? '|u|²' : '|Ψ|²'} = ${(re[i] * re[i] + im[i] * im[i]).toFixed(3)} /nm`
     else {
       const bits: string[] = []
       if (parts.re) bits.push(`Re ${signed(re[i], 3)}`)
@@ -555,7 +611,7 @@ export function WaveGraph(props: WaveGraphProps) {
       if (parts.phase) bits.push(`phase ${signed((Math.atan2(im[i], re[i]) * 180) / Math.PI, 0)}°`)
       readout = bits.join('  ')
     }
-    if (props.xAxis) readout = `x = ${signed(pointer, 3)} nm   ${readout}`
+    if (props.xAxis) readout = `${radial ? 'r' : 'x'} = ${signed(pointer, 3)} nm   ${readout}`
   }
 
   const canChoose = density && props.onRegion !== undefined && !empty
@@ -607,6 +663,26 @@ export function WaveGraph(props: WaveGraphProps) {
       />
     </section>
   )
+}
+
+/** Measurement results as bars from the axis, clipped to the plot. */
+function drawBars(ctx: CanvasRenderingContext2D, f: Frame, bars: Bars, color: string, alpha: number) {
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(f.left, f.top, f.right - f.left, f.bottom - f.top)
+  ctx.clip()
+  ctx.globalAlpha = alpha
+  ctx.fillStyle = color
+  const base = f.py(0)
+  for (let b = 0; b < bars.heights.length; b++) {
+    if (bars.heights[b] <= 0) continue
+    const X0 = f.px(bars.lo + b * bars.width)
+    const X1 = f.px(bars.lo + (b + 1) * bars.width)
+    const Y = Math.max(f.top, f.py(bars.heights[b]))
+    // A hairline gap between bars keeps them readable as separate counts.
+    ctx.fillRect(X0 + 0.5, Y, Math.max(1, X1 - X0 - 1), base - Y)
+  }
+  ctx.restore()
 }
 
 /** Fills the area under a curve between two positions (the chosen region). */

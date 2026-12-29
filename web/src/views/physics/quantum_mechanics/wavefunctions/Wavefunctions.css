@@ -7,8 +7,44 @@
  */
 
 .wf-lab {
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   position: relative;
+}
+
+/* ---- Tabs, under the header ---- */
+
+.wf-tabs {
+  display: flex;
+  gap: var(--space-1);
+  padding: 0 var(--gutter);
+  border-bottom: var(--rule) solid var(--line);
+}
+
+.wf-tab {
+  min-height: 2.5rem;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: calc(-1 * var(--rule));
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 520;
+  cursor: pointer;
+}
+
+.wf-tab:hover {
+  color: var(--text);
+}
+
+.wf-tab[aria-selected='true'] {
+  color: var(--text);
+  border-bottom-color: var(--text);
+}
+
+.wf-tab:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
 }
 
 .wf-lab__work {
@@ -270,6 +306,8 @@
 .wf-segmented__option {
   min-height: 2.25rem;
   padding: var(--space-1) var(--space-4);
+  /* "Probability density" stays on one line, also on a phone. */
+  white-space: nowrap;
   border: 0;
   background: transparent;
   color: var(--muted);
@@ -526,6 +564,164 @@
   padding-left: 1.1em;
 }
 
+/* ---- Superposition: the mix, level by level ---- */
+
+.wf-terms {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wf-term {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-bottom: var(--space-2);
+  border-bottom: var(--rule) solid var(--line);
+}
+
+.wf-term__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.wf-term__name {
+  font-weight: 560;
+}
+
+.wf-term__energy {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.wf-term__remove.button {
+  margin-left: auto;
+  min-width: 2rem;
+  justify-content: center;
+}
+
+.wf-term__control {
+  display: grid;
+  grid-template-columns: 3.75rem minmax(0, 1fr) 7rem;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.wf-term__label {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* The typed number beside a slider: its visible label is the row's. */
+.wf-term__control .wf-field {
+  grid-template-columns: 0 7rem;
+  gap: 0;
+}
+
+.wf-term__control .wf-field__label {
+  overflow: hidden;
+  width: 0;
+}
+
+.wf-slider {
+  --track: 2px;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 1.75rem;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.wf-slider::-webkit-slider-runnable-track {
+  height: var(--track);
+  background: linear-gradient(to right, var(--text) 0 var(--fill), var(--control) var(--fill) 100%);
+}
+
+.wf-slider::-moz-range-track {
+  height: var(--track);
+  background: var(--control);
+}
+
+.wf-slider::-moz-range-progress {
+  height: var(--track);
+  background: var(--text);
+}
+
+.wf-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-top: calc((var(--track) - 0.875rem) / 2);
+  border: 2px solid var(--text);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.wf-slider::-moz-range-thumb {
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 2px solid var(--text);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.wf-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.wf-check input {
+  accent-color: var(--text);
+}
+
+/* A brief note about what just happened ("Level 4 no longer exists"). */
+.wf-note--event {
+  color: var(--text);
+}
+
+.wf-measured {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.wf-measured__title {
+  font-weight: 560;
+}
+
+/* The average energy's label, at the left end of its line. */
+.wf-mean-label {
+  position: absolute;
+  z-index: 1;
+  transform: translateY(-100%);
+  color: var(--text);
+  font-size: var(--text-sm);
+  pointer-events: none;
+}
+
+.wf-level-list__item--in span:first-child {
+  color: var(--q1);
+}
+
+/* ---- Measuring, in the bar ---- */
+
+.wf-measure {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 /* "Stationary state": beside the time while a single level plays. */
 .wf-stationary {
   margin-right: var(--space-4);
@@ -654,6 +850,29 @@
 
 .wf-handle:focus-visible {
   outline: none;
+}
+
+/* A handle's name, shown when it is pointed at or focused. */
+.wf-handle__name {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px var(--space-2);
+  border: var(--rule) solid var(--control);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease);
+}
+
+.wf-handle:hover .wf-handle__name,
+.wf-handle:focus-visible .wf-handle__name {
+  opacity: 1;
 }
 
 .wf-handle:focus-visible .wf-handle__mark {

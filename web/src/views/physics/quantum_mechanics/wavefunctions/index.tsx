@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
-import { activeLevels, superpose } from '@physics/quantum_mechanics/wavefunctions/src/animate'
+import { activeLevels } from '@physics/quantum_mechanics/wavefunctions/src/animate'
 import {
   beginStroke,
   COLUMNS,
@@ -16,37 +16,70 @@ import {
   toPoints,
   undo,
 } from '@physics/quantum_mechanics/wavefunctions/src/drawing'
+import { reach as hydrogenReach } from '@physics/quantum_mechanics/wavefunctions/src/hydrogen'
+import {
+  addTerm,
+  amounts,
+  averageEnergy,
+  averagePosition as meanPosition,
+  dropMissing,
+  equal,
+  histogram,
+  measure,
+  MOST_TERMS,
+  normalize,
+  peakBound,
+  playRate,
+  removeTerm,
+  seeded,
+  setPhase,
+  setShare,
+  sharesOf,
+  sloshingPacket,
+  type Term,
+} from '@physics/quantum_mechanics/wavefunctions/src/mix'
 import openingData from '@physics/quantum_mechanics/wavefunctions/src/opening.json'
 import {
   clampSettings,
   defaultSettings,
+  HBAR2_2M,
   kindSpec,
   MASS,
   type SettingSpec,
   type Settings,
   shape as shapeOf,
 } from '@physics/quantum_mechanics/wavefunctions/src/potentials'
+import { splitPart, useHashRoute } from '../../../../common/hashRoute'
 import { LabHeader } from '../../../../common/LabHeader'
 import '../../../../common/Lab.css'
+import { simulationPath } from '../../../../simulations/schema'
+import type { SimulationViewProps } from '../../../../simulations/views'
+import { HBAR } from '@physics/quantum_mechanics/wavefunctions/src/animate'
 import { readPalette, type Palette } from './draw'
 import { Gallery, PotentialPicture } from './Gallery'
-import { EnergyGraph, levelName, type WaveParts, WaveGraph } from './graphs'
+import { type Bars, EnergyGraph, levelName, type MixMarks, type WaveParts, WaveGraph } from './graphs'
 import { type Handle, handlesFor } from './handles'
 import { LineSample } from './Legend'
+import { type Clock, createClock, densityOf, type Source, useTime, waveAt } from './live'
+import { MixPanel, type PresetChoice, type PresetId } from './MixPanel'
+import { NumberField } from './NumberField'
 import {
   averagePosition,
   axisFor,
   blendAxis,
   displayRange,
   energyAxis,
-  femtosecondsPerSecond,
+  type FreeAnswer,
+  fromFree,
   fromSaved,
-  levelRow,
+  HYDROGEN_SETTINGS,
+  hydrogenSolution,
   MOST_LEVELS,
   rateLabel,
   regionProbability,
   settingsKey,
   signed,
+  type Solution,
   timeLabel,
   unlimited,
 } from './solution'
@@ -54,9 +87,10 @@ import { type Solver, useSolver } from './useSolver'
 import './Wavefunctions.css'
 
 type View = 'density' | 'wave' | 'both'
+type Tab = 'bound' | 'mix'
 const SPEEDS = [0.25, 0.5, 1, 2, 4]
 const SPEED_NAMES = ['¼×', '½×', '1×', '2×', '4×']
-/** Step moves time on by this share of one turn of the selected level. */
+/** Step moves time on by this share of the 4-second cycle at normal speed. */
 const STEP_SHARE = 1 / 16
 /** A drawing first offers this many levels; "Show more" offers up to MOST_LEVELS. */
 const DRAWN_FIRST = 10
@@ -64,17 +98,113 @@ const DRAWN_FIRST = 10
 const DIM_AFTER = 250
 /** How long the axes take to settle after a drag (ms). */
 const SETTLE = 300
+/** With Re Ψ or Im Ψ shown, no level turns more often than this per second. */
+const MOST_TURNS = 4
+/** A narrow hump after a measurement: its width as a share of the visible graph (as in free.py). */
+const HUMP_SHARE = 0.02
+/** After a measurement, 1 s on screen at normal speed is this many spreading times of the hump. */
+const SPREADS_PER_SECOND = 1.5
+/** Bins for the measurement bars across the visible graph. */
+const BINS = 60
+/** "Keep Ψ": say so when more than this share could not be kept. */
+const KEEP_NOTE = 0.01
 
 const OPENING = fromSaved(openingData as never)
 const OPENING_SETTINGS = clampSettings({ ...(openingData.settings as unknown as Settings) })
 const PARTS: WaveParts = { re: true, im: true, abs: false, phase: false }
 
-export default function WavefunctionsPage() {
-  return <WavefunctionsLab />
+const PRESETS: { id: PresetId; name: string; levels?: number[] }[] = [
+  { id: 'p12', name: 'ψ₁ + ψ₂', levels: [0, 1] },
+  { id: 'p13', name: 'ψ₁ + ψ₃', levels: [0, 2] },
+  { id: 'p23', name: 'ψ₂ + ψ₃', levels: [1, 2] },
+  { id: 'p123', name: 'ψ₁ + ψ₂ + ψ₃', levels: [0, 1, 2] },
+  { id: 'slosh', name: 'Sloshing packet' },
+  { id: 'custom', name: 'Custom' },
+]
+
+/** A state that is not made of the bound levels alone: after a measurement, or a kept Ψ. */
+interface Free {
+  levels: Solution
+  cRe: Float64Array
+  cIm: Float64Array
+  /** When to pause before anything could reflect from walls that are not drawn (null: never). */
+  pauseAt: number | null
+  origin: 'collapse' | 'keep'
+  /** The position found (after a measurement). */
+  found: number | null
+  /** The hump's width (nm), for the playing speed. */
+  width: number
+}
+
+type Quantum = { kind: 'mix'; terms: Term[]; preset: PresetId; basis: string | null } | { kind: 'free'; free: Free; terms: Term[]; preset: PresetId }
+
+interface Snapshot {
+  quantum: Quantum
+  t: number
+}
+
+interface TabState {
+  quantum: Quantum
+  playing: boolean
+  /** The state just before the last "Measure this one". */
+  before: Snapshot | null
+  /** Measurement results (positions, nm), shown as bars. */
+  found: Float64Array | null
+  note: string | null
+  /** A measurement or a kept Ψ is being worked out. */
+  busy: 'measure' | 'keep' | null
+}
+
+function single(level: number): Quantum {
+  return { kind: 'mix', terms: [{ level, share: 1, phase: 0 }], preset: 'custom', basis: null }
+}
+
+function openingTabs(reduced: boolean): Record<Tab, TabState> {
+  return {
+    bound: { quantum: single(0), playing: false, before: null, found: null, note: null, busy: null },
+    mix: { quantum: { kind: 'mix', terms: equal([0, 1]), preset: 'p12', basis: null }, playing: !reduced, before: null, found: null, note: null, busy: null },
+  }
+}
+
+/** The level numbers in a list, in words: "Level 4", "Levels 4 and 5". */
+function levelsGone(levels: number[]): string {
+  const names = levels.map((l) => String(l + 1))
+  if (names.length === 1) return `Level ${names[0]} no longer exists`
+  return `Levels ${names.slice(0, -1).join(', ')} and ${names.at(-1)} no longer exist`
+}
+
+/** Terms for a packet's amounts (phase 0 or 180°). */
+function termsOf(cRe: Float64Array): Term[] {
+  const out: Term[] = []
+  for (let n = 0; n < cRe.length; n++) if (cRe[n] * cRe[n] > 1e-6) out.push({ level: n, share: cRe[n] * cRe[n], phase: cRe[n] < 0 ? 180 : 0 })
+  return normalize(out)
+}
+
+/** The largest shares, at most MOST_TERMS of them (for Custom). */
+function trimmed(terms: Term[]): Term[] {
+  if (terms.length <= MOST_TERMS) return terms
+  return normalize([...terms].sort((a, b) => b.share - a.share).slice(0, MOST_TERMS).sort((a, b) => a.level - b.level))
+}
+
+export default function WavefunctionsPage({ simulation }: SimulationViewProps) {
+  return <WavefunctionsLab page={simulationPath(simulation)} />
+}
+
+/** The tab, from the address (so it can be linked to, and Back works), or kept here when there is no address (tests). */
+function useTab(page?: string): [Tab, (t: Tab) => void] {
+  const route = useHashRoute()
+  const [local, setLocal] = useState<Tab>('bound')
+  if (!page) return [local, setLocal]
+  const part = route.kind === 'page' ? splitPart(route.path).part : null
+  const tab: Tab = part === 'superposition' ? 'mix' : 'bound'
+  return [tab, (t: Tab) => (location.hash = `#/${page}${t === 'mix' ? '/superposition' : ''}`)]
 }
 
 /** The lab. `makeSolver` is for tests, which pass a stand-in for Python. */
-export function WavefunctionsLab({ makeSolver }: { makeSolver?: () => Solver }) {
+export function WavefunctionsLab({ makeSolver, page }: { makeSolver?: () => Solver; page?: string }) {
+  const [tab, setTab] = useTab(page)
+  const reduced = useMedia('(prefers-reduced-motion: reduce)')
+
   // ---- The potential
   const [base, setBase] = useState<Settings>(OPENING_SETTINGS)
   const [drawing, setDrawing] = useState<History<Float64Array>>(() => startHistory(emptyDrawing()))
@@ -83,20 +213,20 @@ export function WavefunctionsLab({ makeSolver }: { makeSolver?: () => Solver }) 
   const [cursor, setCursor] = useState(COLUMNS / 2)
   const [drawnYet, setDrawnYet] = useState(false)
   const drawn = base.kind === 'drawn'
+  const isHydrogen = base.kind === 'hydrogen'
   const drawingValues = stroke?.values ?? drawing.present
   const settings = useMemo<Settings>(() => (drawn ? { ...base, points: toPoints(drawingValues) } : base), [base, drawn, drawingValues])
 
   // While a handle is dragged or a stroke drawn: quick solves, and still axes.
   const [dragging, setDragging] = useState(false)
-  const { status, solution, error, retry } = useSolver(settings, dragging ? 'quick' : 'accurate', OPENING, makeSolver)
+  const solverState = useSolver(settings, dragging ? 'quick' : 'accurate', OPENING, makeSolver, isHydrogen ? hydrogenSolution() : null)
+  const { status, solution, error, retry, request } = solverState
   const key = settingsKey(settings)
   const stale = solution.key !== key
   const dim = useDelayed(stale, DIM_AFTER)
   const shape = useMemo(() => shapeOf(settings), [settings])
 
-  // ---- Levels
-  const [level, setLevel] = useState(0)
-  // The levels on offer: at most MOST_LEVELS for potentials with no end of
+  // ---- Levels on offer: at most MOST_LEVELS for potentials with no end of
   // levels; a drawing starts with the lowest DRAWN_FIRST ("Show more" for the rest).
   const [moreDrawn, setMoreDrawn] = useState(false)
   const most = drawn && !moreDrawn ? DRAWN_FIRST : MOST_LEVELS
@@ -106,81 +236,90 @@ export function WavefunctionsLab({ makeSolver }: { makeSolver?: () => Solver }) 
   // so they are hidden rather than dimmed.
   const orphan = stale && (status === 'failed' || error !== null)
   const n = orphan ? 0 : offered
-  const lvl = Math.min(level, Math.max(0, n - 1))
-  // If the selected level disappears, the highest remaining one is selected
-  // (and stays selected when more levels come back).
-  if (!stale && level > 0 && level >= n) setLevel(Math.max(0, n - 1))
 
-  // ---- Time
-  const [playing, setPlaying] = useState(false)
-  const [t, setT] = useState(0)
-  const [speedIndex, setSpeedIndex] = useState(2)
-  const energy = n > 0 ? solution.energies[lvl] : 1
-  const rate = femtosecondsPerSecond(energy, SPEEDS[speedIndex])
-  const rateRef = useRef(rate)
-  const speedIndexRef = useRef(speedIndex)
-  useEffect(() => {
-    rateRef.current = rate
-    speedIndexRef.current = speedIndex
-  })
-  const graphsRef = useRef<HTMLDivElement>(null)
-  const onScreen = useOnScreen(graphsRef)
-  useEffect(() => {
-    // Stops when paused, off screen, or hidden (browsers do not run frames in hidden tabs).
-    if (!playing || !onScreen) return
-    let frame = 0
-    let last = performance.now()
-    const tick = (now: number) => {
-      const dt = Math.min(0.1, (now - last) / 1000)
-      last = now
-      setT((v) => v + dt * rateRef.current)
-      frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [playing, onScreen])
-  const restart = useCallback(() => setT(0), [])
-  const step = useCallback(() => {
-    setPlaying(false)
-    // One turn takes 4 s at normal speed, so a step is the same at every speed.
-    setT((v) => v + STEP_SHARE * 4 * (rateRef.current / SPEEDS[speedIndexRef.current]))
-  }, [])
+  // ---- The two tabs' states. Both share the potential, settings and view.
+  const [tabs, setTabs] = useState(() => openingTabs(reduced))
+  const patch = useCallback((which: Tab, f: (s: TabState) => TabState) => setTabs((ts) => ({ ...ts, [which]: f(ts[which]) })), [])
+  const cur = tabs[tab]
+  const q = cur.quantum
 
-  // ---- The state: one level now; superpositions (step 3) fill more amounts.
-  const amounts = useMemo(() => {
-    const cRe = new Float64Array(solution.bound)
-    const cIm = new Float64Array(solution.bound)
-    if (n > 0) cRe[lvl] = 1
-    return { cRe, cIm, active: activeLevels(cRe, cIm) }
-  }, [solution, lvl, n])
-  const wave = useMemo(() => {
-    const re = new Float64Array(solution.points)
-    const im = new Float64Array(solution.points)
-    superpose(solution, amounts.cRe, amounts.cIm, t, re, im, amounts.active)
-    return { re, im }
-  }, [solution, amounts, t])
-  // A fixed vertical scale while playing: the largest |Psi| at any time.
+  // Time, outside React: each tab keeps its own.
+  const [clock] = useState<Clock>(() => createClock())
+  const times = useRef<Record<Tab, number>>({ bound: 0, mix: 0 })
+  const shownTab = useRef<Tab>(tab)
+  useLayoutEffect(() => {
+    if (shownTab.current === tab) return
+    times.current[shownTab.current] = clock.get()
+    shownTab.current = tab
+    clock.set(times.current[tab])
+  }, [tab, clock])
+  const setTime = useCallback((t: number) => clock.set(t), [clock])
+  const zeroTimes = useCallback(() => {
+    times.current = { bound: 0, mix: 0 }
+    clock.set(0)
+  }, [clock])
+
+  // Bound states: one level. If the selected level disappears, the highest
+  // remaining one is selected (and stays selected when more levels come back).
+  const boundLevel = tabs.bound.quantum.terms[0]?.level ?? 0
+  const lvl = Math.min(boundLevel, Math.max(0, n - 1))
+  if (!stale && tabs.bound.quantum.kind === 'mix' && boundLevel > 0 && boundLevel >= n) patch('bound', (s) => ({ ...s, quantum: single(Math.max(0, n - 1)) }))
+
+  // Superposition: levels that no longer exist leave the mix, with a note.
+  const mixQ = tabs.mix.quantum
+  if (!stale && n > 0 && mixQ.kind === 'mix' && mixQ.preset !== 'slosh' && mixQ.terms.some((t) => t.level >= n)) {
+    const { terms, dropped } = dropMissing(mixQ.terms, n)
+    patch('mix', (s) => ({
+      ...s,
+      quantum: { kind: 'mix', terms: terms.length ? terms : [{ level: n - 1, share: 1, phase: 0 }], preset: 'custom', basis: null },
+      note: levelsGone(dropped),
+    }))
+  }
+
+  // The sloshing packet, from this potential's levels.
+  const slosh = useMemo(() => {
+    if (shape.radial || n < 2) return null
+    const p = sloshingPacket(solution, solution.x, n)
+    return { terms: termsOf(p.cRe), captured: p.captured }
+  }, [shape.radial, solution, n])
+  const sloshOK = slosh !== null && slosh.captured >= 0.95
+  // A new potential: the packet is made again from its levels (or, if it no longer can be, it becomes Custom).
+  if (!stale && n > 0 && mixQ.kind === 'mix' && mixQ.preset === 'slosh' && mixQ.basis !== solution.key) {
+    patch('mix', (s) => ({
+      ...s,
+      quantum: sloshOK ? { kind: 'mix', terms: slosh!.terms, preset: 'slosh', basis: solution.key } : { kind: 'mix', terms: trimmed(dropMissing(mixQ.terms, n).terms), preset: 'custom', basis: null },
+    }))
+  }
+
+  // ---- What is drawn: the levels and the state's amounts in them.
+  const source: Source | null = useMemo(() => {
+    if (q.kind === 'free') return { levels: q.free.levels, cRe: q.free.cRe, cIm: q.free.cIm, active: activeLevels(q.free.cRe, q.free.cIm) }
+    if (n === 0) return null
+    const terms = tab === 'bound' ? [{ level: lvl, share: 1, phase: 0 }] : q.terms.filter((t) => t.level < n)
+    if (terms.length === 0) return null
+    const { cRe, cIm } = amounts(normalize(terms), n)
+    return { levels: solution, cRe, cIm, active: activeLevels(cRe, cIm) }
+  }, [q, n, tab, lvl, solution])
+  const shares = useMemo(() => (source ? sharesOf(source.cRe, source.cIm) : new Float64Array(0)), [source])
+  const meanEnergy = source ? averageEnergy(source.levels.energies, shares) : 0
+  const stationary = source !== null && source.active.length === 1
+  // A fixed vertical scale while playing, large enough for the highest point ever reached.
   const peak = useMemo(() => {
-    const sum = new Float64Array(solution.points)
-    for (const j of amounts.active) {
-      const row = levelRow(solution, j)
-      const a = Math.hypot(amounts.cRe[j], amounts.cIm[j])
-      for (let i = 0; i < solution.points; i++) sum[i] += a * Math.abs(row[i])
+    if (!source) return 1
+    if (q.kind === 'free') {
+      // A hump: highest at the moment it was made.
+      let m = 0
+      for (const v of densityOf(waveAt(source, 0))) m = Math.max(m, v)
+      return Math.sqrt(m) * 1.05 || 1
     }
-    let m = 0
-    for (let i = 0; i < sum.length; i++) m = Math.max(m, sum[i])
-    return m || 1
-  }, [solution, amounts])
-
-  // ---- Axes: set by the potential, still while dragging, settling smoothly after.
-  const targetRange = useMemo(() => displayRange(shape), [shape])
-  const targetEnergy = useMemo(() => energyAxis(shape, settings, targetRange), [shape, settings, targetRange])
-  const [frozen, setFrozen] = useState<{ range: [number, number]; energy: [number, number] } | null>(null)
-  const reduced = useMedia('(prefers-reduced-motion: reduce)')
-  const range = useSettle(frozen?.range ?? targetRange, base.kind, frozen !== null || reduced)
-  const axis = useSettle(frozen?.energy ?? targetEnergy, base.kind, frozen !== null || reduced)
-  // Taller only when the selected level would be off the graph.
-  const energyShown = axisFor(axis, n > 0 && !stale ? solution.energies[lvl] : null)
+    return peakBound(source.levels, source.cRe, source.cIm)
+  }, [source, q.kind])
+  // On the energy graph: the levels in a mix by share, and the average energy.
+  const marks: MixMarks | null = useMemo(() => {
+    if (!source || (tab === 'bound' && q.kind === 'mix')) return null
+    if (q.kind === 'free') return { shares: new Float64Array(n), mean: meanEnergy }
+    return { shares: shares.subarray(0, n), mean: meanEnergy }
+  }, [source, tab, q.kind, n, shares, meanEnergy])
 
   // ---- View, region, pointer
   const [view, setView] = useState<View>('density')
@@ -189,14 +328,92 @@ export function WavefunctionsLab({ makeSolver }: { makeSolver?: () => Solver }) 
   const [pointer, setPointer] = useState<number | null>(null)
   const [helpOpen, setHelpOpen] = useState(false)
   const [galleryOpen, setGalleryOpen] = useState(false)
+  const [keepPsi, setKeepPsi] = useState(false)
+  const [howMany, setHowMany] = useState(1000)
   const showDensity = view !== 'wave'
   const showWave = view !== 'density'
-  const regionShare = useMemo(() => {
-    if (!region || n === 0) return null
-    const d = new Float64Array(solution.points)
-    for (let i = 0; i < d.length; i++) d[i] = wave.re[i] ** 2 + wave.im[i] ** 2
-    return regionProbability(solution.x, d, region[0], region[1])
-  }, [region, n, solution, wave])
+
+  // ---- Time
+  const playing = cur.playing
+  const [speedIndex, setSpeedIndex] = useState(2)
+  const speed = SPEEDS[speedIndex]
+  // Re Ψ and Im Ψ turn much faster than |Ψ|² moves: when they are shown, no level turns more than MOST_TURNS times a second.
+  const turns = showWave && (parts.re || parts.im || parts.phase) ? MOST_TURNS : null
+  const rate = useMemo(() => {
+    if (!source) return playRate([1], [1], speed, turns)
+    if (q.kind === 'free' && q.free.origin === 'collapse') {
+      // A narrow hump spreads in about its spreading time 2mσ²/ħ: slow enough to watch.
+      const spreadTime = (q.free.width ** 2 * Number(settings.mass)) / (HBAR2_2M / HBAR)
+      const r = SPREADS_PER_SECOND * spreadTime * speed
+      if (turns === null) return r
+      let top = 0
+      for (const n of source.active) if (shares[n] > 1e-3) top = Math.max(top, Math.abs(source.levels.energies[n]))
+      return top > 0 ? Math.min(r, (turns * 2 * Math.PI * HBAR) / top) : r
+    }
+    return playRate(source.levels.energies, shares, speed, turns)
+  }, [source, q, shares, speed, turns, settings.mass])
+  const pauseAt = q.kind === 'free' ? q.free.pauseAt : null
+  const live = useRef({ rate, pauseAt, tab })
+  useEffect(() => {
+    live.current = { rate, pauseAt, tab }
+  })
+  const graphsRef = useRef<HTMLDivElement>(null)
+  const onScreen = useOnScreen(graphsRef)
+  const setPlaying = useCallback((p: boolean | ((was: boolean) => boolean)) => patch(tab, (s) => ({ ...s, playing: typeof p === 'function' ? p(s.playing) : p, found: null })), [patch, tab])
+  useEffect(() => {
+    // Stops when paused, off screen, or hidden (browsers do not run frames in hidden tabs).
+    if (!playing || !onScreen) return
+    let frame = 0
+    let last = performance.now()
+    const tick = (now: number) => {
+      const dt = Math.min(0.1, (now - last) / 1000)
+      last = now
+      const { rate: r, pauseAt: stop, tab: which } = live.current
+      const next = clock.get() + dt * r
+      if (stop !== null && next >= stop) {
+        // Before anything could come back from walls that are not drawn.
+        clock.set(stop)
+        patch(which, (s) => ({ ...s, playing: false }))
+        return
+      }
+      clock.set(next)
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [playing, onScreen, clock, patch])
+  const restart = () => {
+    setTime(0)
+    patch(tab, (s) => ({ ...s, found: null }))
+  }
+  const step = () => {
+    setPlaying(false)
+    // One 4-second cycle at normal speed: a step is the same at every speed.
+    const next = clock.get() + STEP_SHARE * 4 * (rate / speed)
+    setTime(pauseAt !== null ? Math.min(pauseAt, next) : next)
+  }
+
+  // ---- Axes: set by the potential, still while dragging, settling smoothly after.
+  const hydrogenRange = useMemo<[number, number] | null>(() => {
+    if (!isHydrogen || !source) return null
+    // Fits the highest level shown, or the highest in the mix.
+    let top = 0
+    for (const j of source.active) {
+      const row = source.levels.psi.subarray(j * source.levels.points, (j + 1) * source.levels.points)
+      top = Math.max(top, hydrogenReach(source.levels.x, Float64Array.from(row, (v) => v * v)))
+    }
+    return [0, 1.12 * top]
+  }, [isHydrogen, source])
+  const targetRange = useMemo(() => hydrogenRange ?? displayRange(shape), [hydrogenRange, shape])
+  const targetEnergy = useMemo(() => energyAxis(shape, settings, displayRange(shape)), [shape, settings])
+  const [frozen, setFrozen] = useState<{ range: [number, number]; energy: [number, number] } | null>(null)
+  const range = useSettle(frozen?.range ?? targetRange, base.kind, frozen !== null || reduced)
+  const axis = useSettle(frozen?.energy ?? targetEnergy, base.kind, frozen !== null || reduced)
+  // Taller only when the selected level (or the mix's highest level, or its average) would be off the graph.
+  const highest = source && !stale ? Math.max(...Array.from(source.active, (j) => (q.kind === 'free' ? -Infinity : source.levels.energies[j])), q.kind === 'free' ? meanEnergy : -Infinity) : null
+  const energyShown = axisFor(axis, highest)
+
+  const regionOK = !!region && source !== null
 
   // Colors, read once from tokens.css.
   const [palette, setPalette] = useState<Palette | null>(() => readPalette())
@@ -205,32 +422,134 @@ export function WavefunctionsLab({ makeSolver }: { makeSolver?: () => Solver }) 
     void document.fonts?.ready.then(() => setPalette(readPalette()))
   }, [])
 
-  // ---- Changes. A new potential or level starts time again at 0 fs.
-  const changeSettings = useCallback((next: Settings) => {
-    setBase(clampSettings(next))
-    setT(0)
-  }, [])
+  // ---- Measurement bars, binned over the visible graph.
+  const bars: Bars | null = useMemo(() => {
+    if (!cur.found) return null
+    const h = histogram(cur.found, range[0], range[1], BINS)
+    return { heights: h.heights, lo: range[0], width: h.width, count: cur.found.length }
+  }, [cur.found, range])
+  const seed = useRef(1)
+
+  // ---- "Keep Ψ": the Ψ at the moment of a change, kept until the new potential's levels take it.
+  const keepActive = tab === 'mix' && keepPsi && !isHydrogen
+  const kept = useRef<{ x: Float64Array; re: Float64Array; im: Float64Array } | null>(null)
+  const psiNow = () => {
+    if (!source) return null
+    const w = waveAt(source, clock.get())
+    return { x: source.levels.x, re: w.re.slice(), im: w.im.slice() }
+  }
+  const keepFor = (next: Settings) => {
+    const samples = kept.current
+    kept.current = null
+    if (!samples) return
+    const nextShape = shapeOf(next)
+    const visible = displayRange(nextShape)
+    const nextKey = settingsKey(next)
+    if (!request) {
+      patch('mix', (s) => ({ ...s, note: 'Ψ could not be kept: the solver is not ready' }))
+      return
+    }
+    patch('mix', (s) => ({ ...s, busy: 'keep', playing: false }))
+    request<FreeAnswer>('keep_psi', [next, visible, samples.x, samples.re, samples.im], 'free').then(
+      (r) => {
+        if (!r) return
+        const lost = r.unrepresented
+        patch('mix', (s) => ({
+          ...s,
+          busy: null,
+          quantum: {
+            kind: 'free',
+            free: { levels: fromFree(nextKey, r), cRe: r.c_re.data as Float64Array, cIm: r.c_im.data as Float64Array, pauseAt: r.pause_at, origin: 'keep', found: null, width: HUMP_SHARE * (visible[1] - visible[0]) },
+            terms: s.quantum.terms,
+            preset: s.quantum.preset,
+          },
+          before: null,
+          note: lost > KEEP_NOTE ? `${(100 * lost).toFixed(lost < 0.1 ? 1 : 0)}% of Ψ could not be kept` : null,
+        }))
+        if (shownTab.current === 'mix') setTime(0)
+        times.current.mix = 0
+      },
+      () => patch('mix', (s) => ({ ...s, busy: null, note: 'Ψ could not be kept for these settings' })),
+    )
+  }
+
+  // ---- Changes. A new potential starts time again at 0 fs and clears measurements.
+  /** After the potential changes: measured states go back to what they were made from, unless Ψ is kept. */
+  const afterPotentialChange = (keeping: boolean) => {
+    zeroTimes()
+    setTabs((ts) => {
+      const fix = (s: TabState, which: Tab): TabState => {
+        const back: Quantum | null = s.quantum.kind === 'free' ? (s.before?.quantum.kind === 'mix' ? s.before.quantum : { kind: 'mix', terms: s.quantum.terms, preset: s.quantum.preset, basis: null }) : null
+        if (which === 'mix' && keeping) return { ...s, found: null, before: null }
+        return { ...s, found: null, before: null, note: null, quantum: back ?? s.quantum }
+      }
+      return { bound: fix(ts.bound, 'bound'), mix: fix(ts.mix, 'mix') }
+    })
+  }
+  const changeSettings = (next: Settings, typed = true) => {
+    const clamped = clampSettings(next)
+    // The same settings again (a typed number confirmed with Enter): nothing changes.
+    if (settingsKey(clamped) === settingsKey(base)) return
+    if (keepActive && typed) {
+      kept.current ??= psiNow()
+      keepFor(clamped)
+    }
+    setBase(clamped)
+    afterPotentialChange(keepActive)
+  }
   const chooseLevel = (next: number) => {
     if (n === 0) return
-    setLevel(Math.max(0, Math.min(n - 1, next)))
-    setT(0)
+    const level = Math.max(0, Math.min(n - 1, next))
+    setTime(0)
+    if (tab === 'bound') patch('bound', (s) => ({ ...s, quantum: single(level), found: null, before: null }))
+    else patch('mix', (s) => ({ ...s, quantum: single(level), found: null, before: null, note: null }))
   }
+  /** On the Superposition tab, a level clicked on the graph joins the mix or leaves it. */
+  const toggleLevel = (level: number) => {
+    if (q.kind === 'free') return chooseLevel(level)
+    const inMix = q.terms.some((t) => t.level === level)
+    const terms = inMix ? removeTerm(q.terms, level) : addTerm(trimmed(q.terms), level)
+    patch('mix', (s) => ({ ...s, quantum: { kind: 'mix', terms, preset: 'custom', basis: null }, found: null, note: null }))
+  }
+  const editMix = (terms: Term[]) => patch('mix', (s) => ({ ...s, quantum: { kind: 'mix', terms, preset: 'custom', basis: null }, found: null, note: null, before: null }))
+  const mixTerms = q.kind === 'mix' ? q.terms : (tabs.mix.before?.quantum.terms ?? q.terms)
+  const choosePreset = (id: PresetId) => {
+    setTime(0)
+    if (id === 'custom') return editMix(trimmed(mixTerms))
+    if (id === 'slosh') {
+      if (!sloshOK) return
+      return patch('mix', (s) => ({ ...s, quantum: { kind: 'mix', terms: slosh!.terms, preset: 'slosh', basis: solution.key }, found: null, note: null, before: null }))
+    }
+    const p = PRESETS.find((x) => x.id === id)!
+    patch('mix', (s) => ({ ...s, quantum: { kind: 'mix', terms: equal(p.levels!), preset: id, basis: null }, found: null, note: null, before: null }))
+  }
+  const choices: PresetChoice[] = PRESETS.map((p) => {
+    if (p.id === 'custom') return { id: p.id, name: p.name, reason: null }
+    if (p.id === 'slosh') return { id: p.id, name: p.name, reason: shape.radial ? 'not for hydrogen' : sloshOK ? null : 'needs more levels' }
+    const need = Math.max(...p.levels!) + 1
+    return { id: p.id, name: p.name, reason: n >= need ? null : `needs ${need} levels` }
+  })
+
   const chooseKind = (kind: string) => {
     setGalleryOpen(false)
     if (kind === base.kind) return
-    setBase(kind === 'drawn' ? { kind: 'drawn', mass: base.mass } : defaultSettings(kind, Number(base.mass)))
+    setBase(kind === 'drawn' ? { kind: 'drawn', mass: base.mass } : kind === 'hydrogen' ? HYDROGEN_SETTINGS : defaultSettings(kind, isHydrogen ? MASS.default : Number(base.mass)))
     setMoreDrawn(false)
-    setLevel(0)
+    kept.current = null
+    // A different kind of potential: Ψ is never kept across it.
+    afterPotentialChange(false)
+    patch('bound', (s) => ({ ...s, quantum: single(0) }))
     setRegion(null)
-    setT(0)
   }
   const startDrag = () => {
     setFrozen({ range, energy: axis })
     setDragging(true)
+    if (keepActive) kept.current ??= psiNow()
   }
-  const endDrag = () => {
+  const endDrag = (final?: Settings) => {
     setFrozen(null)
     setDragging(false)
+    if (keepActive && final) keepFor(final)
   }
 
   const specFor = (id: string) => (id === 'mass' ? MASS : kindSpec(base.kind).settings.find((s) => s.id === id)!)
@@ -238,10 +557,18 @@ export function WavefunctionsLab({ makeSolver }: { makeSolver?: () => Solver }) 
     const r = Math.round(v / spec.step) * spec.step
     return Number(r.toFixed(spec.integer ? 0 : Math.max(0, -Math.floor(Math.log10(spec.step)))))
   }
+  const dragged = useRef<Settings | null>(null)
   const onHandle = (h: Handle, value: number, phase: 'start' | 'move' | 'end') => {
-    if (phase === 'start') return startDrag()
-    if (Number.isFinite(value)) changeSettings({ ...base, [h.id]: roundTo(specFor(h.id), value) })
-    if (phase === 'end') endDrag()
+    if (phase === 'start') {
+      dragged.current = null
+      return startDrag()
+    }
+    if (Number.isFinite(value)) {
+      const next = clampSettings({ ...base, [h.id]: roundTo(specFor(h.id), value) })
+      dragged.current = next
+      changeSettings(next, false)
+    }
+    if (phase === 'end') endDrag(dragged.current ?? undefined)
   }
   const onHandleStep = (id: string, steps: number) => {
     const spec = specFor(id)
@@ -266,14 +593,21 @@ export function WavefunctionsLab({ makeSolver }: { makeSolver?: () => Solver }) 
       setStroke(null)
       setDrawing((h) => record(h, done))
       setDrawnYet(true)
-      setT(0)
-      endDrag()
+      afterPotentialChange(keepActive)
+      endDrag({ ...base, points: toPoints(done) })
     } else setStroke(strokeRef.current)
   }
-  const drawUndo = () => setDrawing((h) => undo(h))
-  const drawRedo = () => setDrawing((h) => redo(h))
+  const drawChange = (f: (h: History<Float64Array>) => History<Float64Array>) => {
+    if (keepActive) kept.current ??= psiNow()
+    const h = f(drawing)
+    setDrawing(h)
+    afterPotentialChange(keepActive)
+    if (keepActive) keepFor({ ...base, points: toPoints(h.present) })
+  }
+  const drawUndo = () => drawChange(undo)
+  const drawRedo = () => drawChange(redo)
   const clearAll = () => {
-    setDrawing((h) => record(h, emptyDrawing()))
+    drawChange((h) => record(h, emptyDrawing()))
     setDrawnYet(false)
   }
 
@@ -283,19 +617,75 @@ export function WavefunctionsLab({ makeSolver }: { makeSolver?: () => Solver }) 
     setDrawing(startHistory(emptyDrawing()))
     setDrawnYet(false)
     setTool('draw')
-    setLevel(0)
+    setTabs(openingTabs(reduced))
     setView('density')
     setParts(PARTS)
     setRegion(null)
-    setPlaying(false)
-    setT(0)
+    setKeepPsi(false)
+    kept.current = null
+    zeroTimes()
     setSpeedIndex(2)
   }
 
+  // ---- Measuring. It always pauses time first, so every result belongs to the moment shown.
+  const densityNow = () => (source ? densityOf(waveAt(source, clock.get())) : null)
+  const measureMany = () => {
+    const d = densityNow()
+    if (!d || !source) return
+    const found = measure(source.levels.x, d, howMany, seeded(seed.current++))
+    patch(tab, (s) => {
+      const all = s.found ? new Float64Array(s.found.length + found.length) : found
+      if (s.found) {
+        all.set(s.found)
+        all.set(found, s.found.length)
+      }
+      return { ...s, playing: false, found: all }
+    })
+    if (view === 'wave') setView('density')
+  }
+  const canMeasureOne = !isHydrogen
+  const measureOne = () => {
+    const d = densityNow()
+    if (!d || !source || !request) return
+    const at = measure(source.levels.x, d, 1, seeded(seed.current++))[0]
+    const t = clock.get()
+    const before: Snapshot = { quantum: q, t }
+    const which = tab
+    const visible = displayRange(shape)
+    const width = HUMP_SHARE * (visible[1] - visible[0])
+    const forKey = key
+    patch(which, (s) => ({ ...s, playing: false, found: null, busy: 'measure', note: null }))
+    request<FreeAnswer>('collapse_wide', [settings, visible, at], 'free').then(
+      (r) => {
+        if (!r) return
+        patch(which, (s) => ({
+          ...s,
+          busy: null,
+          before,
+          quantum: {
+            kind: 'free',
+            free: { levels: fromFree(forKey, r), cRe: r.c_re.data as Float64Array, cIm: r.c_im.data as Float64Array, pauseAt: r.pause_at, origin: 'collapse', found: at, width },
+            terms: q.terms,
+            preset: q.preset,
+          },
+        }))
+        if (shownTab.current === which) setTime(0)
+        times.current[which] = 0
+      },
+      () => patch(which, (s) => ({ ...s, busy: null, note: 'The measurement could not be made' })),
+    )
+  }
+  const backToBefore = () => {
+    const b = cur.before
+    if (!b) return
+    patch(tab, (s) => ({ ...s, quantum: b.quantum, before: null, found: null, playing: false }))
+    setTime(b.t)
+  }
+
   // Keys: Space plays and pauses unless typing; undo and redo while drawing.
-  const drawingKeys = useRef({ drawn, undo: drawUndo, redo: drawRedo })
+  const drawingKeys = useRef({ drawn, undo: drawUndo, redo: drawRedo, toggle: () => setPlaying((p) => !p) })
   useEffect(() => {
-    drawingKeys.current = { drawn, undo: drawUndo, redo: drawRedo }
+    drawingKeys.current = { drawn, undo: drawUndo, redo: drawRedo, toggle: () => setPlaying((p) => !p) }
   })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -314,9 +704,9 @@ export function WavefunctionsLab({ makeSolver }: { makeSolver?: () => Solver }) 
         return
       }
       if (e.key !== ' ' || e.repeat) return
-      if (typing || el?.closest('button, [role="slider"]')) return
+      if (typing || el?.closest('button, [role="slider"], [role="tab"]')) return
       e.preventDefault()
-      setPlaying((p) => !p)
+      drawingKeys.current.toggle()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -328,15 +718,16 @@ export function WavefunctionsLab({ makeSolver }: { makeSolver?: () => Solver }) 
       if (e.key === 'ArrowLeft') setCursor((c) => Math.max(0, c - big))
       else if (e.key === 'ArrowRight') setCursor((c) => Math.min(COLUMNS - 1, c + big))
       else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-        setDrawing((h) => record(h, nudge(h.present, cursor, (e.key === 'ArrowUp' ? 0.5 : -0.5) * big)))
+        const step = (e.key === 'ArrowUp' ? 0.5 : -0.5) * big
+        drawChange((h) => record(h, nudge(h.present, cursor, step)))
         setDrawnYet(true)
-        setT(0)
-      } else if (e.key === 'PageUp') chooseLevel(lvl + 1)
-      else if (e.key === 'PageDown') chooseLevel(lvl - 1)
+      } else if (tab === 'bound' && e.key === 'PageUp') chooseLevel(lvl + 1)
+      else if (tab === 'bound' && e.key === 'PageDown') chooseLevel(lvl - 1)
       else return
       e.preventDefault()
       return
     }
+    if (tab !== 'bound') return
     if (e.key === 'ArrowUp' || e.key === 'ArrowRight' || e.key === 'PageUp') chooseLevel(lvl + 1)
     else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'PageDown') chooseLevel(lvl - 1)
     else if (e.key === 'Home') chooseLevel(0)
@@ -346,24 +737,12 @@ export function WavefunctionsLab({ makeSolver }: { makeSolver?: () => Solver }) 
   }
 
   const xTitle = shape.radial ? 'Distance from the nucleus (nm)' : 'Position (nm)'
-  const waveProps = {
-    palette,
-    parts,
-    shape,
-    solution,
-    count: n,
-    stale: dim || orphan,
-    range,
-    re: wave.re,
-    im: wave.im,
-    peak,
-    pointer,
-    onPointer: setPointer,
-    xTitle,
-  }
+  const free = q.kind === 'free' ? q.free : null
+  const empty = source === null
+  const notes = [cur.note, cur.busy === 'measure' ? 'Measuring' : null, cur.busy === 'keep' ? 'Keeping Ψ' : null].filter(Boolean) as string[]
 
   return (
-    <div className={`lab wf-lab wf-lab--${view}`} data-stale={stale} data-status={status}>
+    <div className={`lab wf-lab wf-lab--${view}`} data-stale={stale} data-status={status} data-tab={tab}>
       <LabHeader
         title="Wavefunctions"
         end={
@@ -384,10 +763,11 @@ export function WavefunctionsLab({ makeSolver }: { makeSolver?: () => Solver }) 
           </div>
         }
       />
-      {helpOpen && <HelpCard drawn={drawn} onClose={() => setHelpOpen(false)} />}
+      <Tabs tab={tab} onTab={setTab} />
+      {helpOpen && <HelpCard drawn={drawn} tab={tab} onClose={() => setHelpOpen(false)} />}
       {galleryOpen && <Gallery current={base.kind} onChoose={chooseKind} onClose={() => setGalleryOpen(false)} />}
 
-      <main className="wf-lab__work">
+      <main className="wf-lab__work" id="wf-tab-panel" role="tabpanel" aria-label={tab === 'bound' ? 'Bound states' : 'Superposition'}>
         <div className="wf-graphs lab-dots" ref={graphsRef}>
           <EnergyGraph
             palette={palette}
@@ -397,10 +777,11 @@ export function WavefunctionsLab({ makeSolver }: { makeSolver?: () => Solver }) 
             stale={dim || orphan}
             range={range}
             energy={energyShown}
-            level={lvl}
+            level={tab === 'bound' && !free ? lvl : -1}
+            mix={marks}
             pointer={pointer}
             onPointer={setPointer}
-            onPickLevel={chooseLevel}
+            onPickLevel={tab === 'bound' ? chooseLevel : toggleLevel}
             onKeyDown={onEnergyKey}
             xAxis={false}
             xTitle={xTitle}
@@ -413,16 +794,26 @@ export function WavefunctionsLab({ makeSolver }: { makeSolver?: () => Solver }) 
             onStroke={onStroke}
           />
           <ViewSwitch view={view} onView={setView} />
-          {showWave && <WaveGraph {...waveProps} mode="wave" head={<PartToggles parts={parts} onParts={setParts} />} xAxis={!showDensity} />}
-          {showDensity && (
-            <WaveGraph
-              {...waveProps}
-              mode="density"
-              xAxis
-              region={region}
-              onRegion={(r) => setRegion(r)}
-            />
-          )}
+          <LiveGraphs
+            clock={clock}
+            source={source}
+            palette={palette}
+            parts={parts}
+            onParts={setParts}
+            shape={shape}
+            stale={dim || orphan}
+            range={range}
+            peak={peak}
+            pointer={pointer}
+            onPointer={setPointer}
+            xTitle={xTitle}
+            showWave={showWave}
+            showDensity={showDensity}
+            region={region}
+            onRegion={setRegion}
+            bars={bars}
+            fallback={solution}
+          />
         </div>
 
         <aside className="wf-panel" aria-label="Settings and values">
@@ -455,18 +846,34 @@ export function WavefunctionsLab({ makeSolver }: { makeSolver?: () => Solver }) 
                 onClear={clearAll}
               />
             ) : (
+              // Hydrogen has no settings: its levels come from their formulas.
+              !isHydrogen &&
               kindSpec(base.kind).settings.map((s) => (
                 <NumberField key={`${base.kind}-${s.id}`} spec={s} value={Number(base[s.id])} onChange={(v) => changeSettings({ ...base, [s.id]: v })} />
               ))
             )}
-            <NumberField spec={MASS} value={Number(base.mass)} onChange={(v) => changeSettings({ ...base, mass: v })} />
+            {!isHydrogen && <NumberField spec={MASS} value={Number(base.mass)} onChange={(v) => changeSettings({ ...base, mass: v })} />}
           </section>
 
           <section className="wf-section" aria-labelledby="wf-state-title">
             <h2 className="wf-section__title" id="wf-state-title">
               State
             </h2>
-            {n > 0 ? (
+            {free && free.origin === 'collapse' ? (
+              <div className="wf-measured">
+                <p className="wf-measured__title">After measurement</p>
+                <p className="wf-note">
+                  Found at {shape.radial ? 'r' : 'x'} = <span className="reading">{signed(free.found ?? 0, 3)} nm</span>
+                </p>
+                {cur.before && (
+                  <button type="button" className="button wf-small-button wf-back" onClick={backToBefore}>
+                    Back to before the measurement
+                  </button>
+                )}
+              </div>
+            ) : n === 0 ? (
+              orphan ? <p className="wf-muted">No levels for these settings yet</p> : <p className="wf-muted">No bound states</p>
+            ) : tab === 'bound' ? (
               <div className="wf-stepper" role="group" aria-label="Level">
                 <span className="wf-field__label">Level</span>
                 <button type="button" className="button wf-stepper__arrow" aria-label="Lower level" disabled={lvl === 0} onClick={() => chooseLevel(lvl - 1)}>
@@ -479,74 +886,75 @@ export function WavefunctionsLab({ makeSolver }: { makeSolver?: () => Solver }) 
                   ›
                 </button>
               </div>
-            ) : orphan ? (
-              <p className="wf-muted">No levels for these settings yet</p>
+            ) : free ? (
+              <p className="wf-note">Ψ as it was before the change</p>
             ) : (
-              <p className="wf-muted">No bound states</p>
+              <MixPanel
+                preset={q.preset}
+                choices={choices}
+                terms={q.terms.filter((t) => t.level < n)}
+                energies={solution.energies}
+                count={n}
+                onPreset={choosePreset}
+                onShare={(i, v) => editMix(setShare(q.terms.filter((t) => t.level < n), i, v))}
+                onPhase={(i, v) => editMix(setPhase(q.terms.filter((t) => t.level < n), i, v))}
+                onAdd={(level) => editMix(addTerm(trimmed(q.terms), level))}
+                onRemove={(level) => editMix(removeTerm(q.terms, level))}
+              />
             )}
-            {n > 0 && unlimited(shape) && solution.bound > n && <p className="wf-note">The lowest {n} levels</p>}
-            {n > 0 && drawn && solution.bound > DRAWN_FIRST && (
+            {notes.map((text) => (
+              <p key={text} className="wf-note wf-note--event" role="status">
+                {text}
+              </p>
+            ))}
+            {tab === 'bound' && n > 0 && !free && unlimited(shape) && solution.bound > n && <p className="wf-note">The lowest {n} levels</p>}
+            {tab === 'bound' && n > 0 && !free && drawn && solution.bound > DRAWN_FIRST && (
               <button type="button" className="button wf-small-button wf-more" aria-expanded={moreDrawn} onClick={() => setMoreDrawn((m) => !m)}>
                 {moreDrawn ? 'Show fewer' : 'Show more'}
               </button>
             )}
             {n > 0 && !solution.complete && <p className="wf-note">Some levels close to the rim are not shown</p>}
+            {tab === 'mix' && !isHydrogen && (
+              <label className="wf-check">
+                <input type="checkbox" checked={keepPsi} onChange={(e) => setKeepPsi(e.target.checked)} />
+                <span>Keep Ψ when the potential changes</span>
+              </label>
+            )}
           </section>
 
-          <section className="wf-section" aria-labelledby="wf-values-title">
-            <h2 className="wf-section__title" id="wf-values-title">
-              Values
-            </h2>
-            {n > 0 && (
-              <dl className={`wf-values ${dim ? 'wf-values--stale' : ''}`}>
-                <div>
-                  <dt>Energy {levelName(lvl)}</dt>
-                  <dd className="reading">{signed(solution.energies[lvl], 3)} eV</dd>
-                </div>
-                <div>
-                  <dt>{shape.radial ? 'Average distance ⟨r⟩' : 'Average position ⟨x⟩'}</dt>
-                  <dd className="reading">{signed(averagePosition(solution, lvl), 3)} nm</dd>
-                </div>
-                {region && regionShare !== null && (
-                  <>
-                    <div>
-                      <dt>Region</dt>
-                      <dd className="reading">
-                        {signed(region[0], 2)} to {signed(region[1], 2)} nm
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Probability in region</dt>
-                      <dd className="reading wf-values__share">{(100 * regionShare).toFixed(1)}%</dd>
-                    </div>
-                  </>
-                )}
-              </dl>
-            )}
-            {n > 0 && showDensity && !region && <p className="wf-note">Drag across |Ψ|² to choose a region</p>}
-            {region && (
-              <button type="button" className="button wf-small-button" onClick={() => setRegion(null)}>
-                Clear region
-              </button>
-            )}
-          </section>
-          <SolverStatus status={status} error={error} onRetry={retry} />
+          {!empty && (
+            <section className="wf-section" aria-labelledby="wf-values-title">
+              <h2 className="wf-section__title" id="wf-values-title">
+                Values
+              </h2>
+              <Values
+                clock={clock}
+                source={source}
+                live={!stationary}
+                stale={dim}
+                radial={shape.radial}
+                energy={tab === 'bound' && !free ? { name: `Energy ${levelName(lvl)}`, value: solution.energies[lvl] } : { name: 'Average energy ⟨E⟩', value: meanEnergy }}
+                staticPosition={stationary && !free ? averagePosition(source.levels, source.active[0]) : null}
+                region={regionOK ? region : null}
+              />
+              {showDensity && !region && <p className="wf-note">Drag across {shape.radial ? '|u|²' : '|Ψ|²'} to choose a region</p>}
+              {region && (
+                <button type="button" className="button wf-small-button" onClick={() => setRegion(null)}>
+                  Clear region
+                </button>
+              )}
+            </section>
+          )}
+          <SolverStatus status={isHydrogen ? 'ready' : status} error={error} onRetry={retry} />
         </aside>
       </main>
 
       <footer className="lab-bar wf-bar">
-        <button type="button" className="button button--primary wf-play" onClick={() => setPlaying((p) => !p)}>
-          <span aria-hidden="true" className="wf-play__icon">
-            {playing ? '❚❚' : '▶'}
-          </span>
-          {playing ? 'Pause' : 'Play'}
-        </button>
+        <PlayButton clock={clock} playing={playing} pauseAt={pauseAt} onToggle={() => setPlaying((p) => !p)} />
         <button type="button" className="button" onClick={step}>
           Step
         </button>
-        <button type="button" className="button" onClick={restart} disabled={t === 0}>
-          Restart
-        </button>
+        <RestartButton clock={clock} onRestart={restart} />
         <label className="wf-speed">
           <span>Speed</span>
           <select className="wf-select" value={speedIndex} onChange={(e) => setSpeedIndex(Number(e.target.value))}>
@@ -558,12 +966,191 @@ export function WavefunctionsLab({ makeSolver }: { makeSolver?: () => Solver }) 
           </select>
         </label>
         <span className="reading wf-rate">{rateLabel(rate)}</span>
-        <span className="wf-time">
-          {/* One level only changes its phase: |Ψ|² stays still, on purpose. */}
-          {playing && amounts.active.length === 1 && <span className="wf-stationary">Stationary state</span>}
-          Time <span className="reading">{timeLabel(t, rate)}</span>
-        </span>
+        <div className="wf-measure" role="group" aria-label="Measure the position">
+          <select className="wf-select" aria-label="How many measurements" value={howMany} onChange={(e) => setHowMany(Number(e.target.value))}>
+            <option value={1}>1</option>
+            <option value={1000}>1,000</option>
+          </select>
+          <button type="button" className="button" onClick={measureMany} disabled={empty || cur.busy !== null}>
+            Measure many
+          </button>
+          {canMeasureOne && (
+            <button type="button" className="button" onClick={measureOne} disabled={empty || !request || cur.busy !== null}>
+              Measure this one
+            </button>
+          )}
+        </div>
+        <TimeDisplay clock={clock} rate={rate} playing={playing} stationary={stationary} pauseAt={pauseAt} />
       </footer>
+    </div>
+  )
+}
+
+/** The moving curves: drawn again every frame while playing, and nothing else is. */
+function LiveGraphs(props: {
+  clock: Clock
+  source: Source | null
+  palette: Palette | null
+  parts: WaveParts
+  onParts: (p: WaveParts) => void
+  shape: ReturnType<typeof shapeOf>
+  stale: boolean
+  range: [number, number]
+  peak: number
+  pointer: number | null
+  onPointer: (x: number | null) => void
+  xTitle: string
+  showWave: boolean
+  showDensity: boolean
+  region: [number, number] | null
+  onRegion: (r: [number, number] | null) => void
+  bars: Bars | null
+  /** Levels to lay the empty graphs out on when there is no state. */
+  fallback: Solution
+}) {
+  const t = useTime(props.clock)
+  const { source, parts, onParts } = props
+  // Made once per change of the parts, so the switches are not rebuilt every frame.
+  const head = useMemo(() => <PartToggles parts={parts} onParts={onParts} />, [parts, onParts])
+  const levels = source?.levels ?? props.fallback
+  const wave = useMemo(() => (source ? waveAt(source, t) : { re: new Float64Array(levels.points), im: new Float64Array(levels.points) }), [source, t, levels.points])
+  const common = {
+    palette: props.palette,
+    parts: props.parts,
+    shape: props.shape,
+    solution: levels,
+    count: source ? 1 : 0,
+    stale: props.stale,
+    range: props.range,
+    re: wave.re,
+    im: wave.im,
+    peak: props.peak,
+    pointer: props.pointer,
+    onPointer: props.onPointer,
+    xTitle: props.xTitle,
+  }
+  return (
+    <>
+      {props.showWave && <WaveGraph {...common} mode="wave" head={head} xAxis={!props.showDensity} />}
+      {props.showDensity && <WaveGraph {...common} mode="density" xAxis region={props.region} onRegion={(r) => props.onRegion(r)} bars={props.bars} />}
+    </>
+  )
+}
+
+/** Average position, energy and region: those that change are updated as time passes. */
+function Values(props: {
+  clock: Clock
+  source: Source | null
+  live: boolean
+  stale: boolean
+  radial: boolean
+  energy: { name: string; value: number }
+  staticPosition: number | null
+  region: [number, number] | null
+}) {
+  const { clock, source, live, region } = props
+  const t = useSyncExternalStore(live || region ? clock.subscribe : noSubscribe, clock.get)
+  const d = useMemo(() => (source && (live || region) ? densityOf(waveAt(source, t)) : null), [source, t, live, region])
+  const position = props.staticPosition ?? (d && source ? meanPosition(source.levels.x, d) : 0)
+  const share = region && d && source ? regionProbability(source.levels.x, d, region[0], region[1]) : null
+  return (
+    <dl className={`wf-values ${props.stale ? 'wf-values--stale' : ''}`}>
+      <div>
+        <dt>{props.energy.name}</dt>
+        <dd className="reading">{signed(props.energy.value, 3)} eV</dd>
+      </div>
+      <div>
+        <dt>{props.radial ? 'Average distance ⟨r⟩' : 'Average position ⟨x⟩'}</dt>
+        <dd className="reading">{signed(position, 3)} nm</dd>
+      </div>
+      {region && share !== null && (
+        <>
+          <div>
+            <dt>Region</dt>
+            <dd className="reading">
+              {signed(region[0], 2)} to {signed(region[1], 2)} nm
+            </dd>
+          </div>
+          <div>
+            <dt>Probability in region</dt>
+            <dd className="reading wf-values__share">{(100 * share).toFixed(1)}%</dd>
+          </div>
+        </>
+      )}
+    </dl>
+  )
+}
+
+const noSubscribe = () => () => {}
+
+function PlayButton({ clock, playing, pauseAt, onToggle }: { clock: Clock; playing: boolean; pauseAt: number | null; onToggle: () => void }) {
+  // Only re-drawn when the pause point is reached, not every frame.
+  const atEnd = useSyncExternalStore(clock.subscribe, () => pauseAt !== null && clock.get() >= pauseAt)
+  return (
+    <button type="button" className="button button--primary wf-play" onClick={onToggle} disabled={atEnd && !playing}>
+      <span aria-hidden="true" className="wf-play__icon">
+        {playing ? '❚❚' : '▶'}
+      </span>
+      {playing ? 'Pause' : 'Play'}
+    </button>
+  )
+}
+
+function RestartButton({ clock, onRestart }: { clock: Clock; onRestart: () => void }) {
+  const atStart = useSyncExternalStore(clock.subscribe, () => clock.get() === 0)
+  return (
+    <button type="button" className="button" onClick={onRestart} disabled={atStart}>
+      Restart
+    </button>
+  )
+}
+
+function TimeDisplay({ clock, rate, playing, stationary, pauseAt }: { clock: Clock; rate: number; playing: boolean; stationary: boolean; pauseAt: number | null }) {
+  const t = useTime(clock)
+  const left = pauseAt !== null && t >= pauseAt
+  return (
+    <span className="wf-time">
+      {/* One level only changes its phase: |Ψ|² stays still, on purpose. */}
+      {playing && stationary && <span className="wf-stationary">Stationary state</span>}
+      {left && <span className="wf-stationary wf-left">Left the graph</span>}
+      Time <span className="reading">{timeLabel(t, rate)}</span>
+    </span>
+  )
+}
+
+function Tabs({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
+  const list: [Tab, string][] = [
+    ['bound', 'Bound states'],
+    ['mix', 'Superposition'],
+  ]
+  const refs = useRef<(HTMLButtonElement | null)[]>([])
+  return (
+    <div className="wf-tabs" role="tablist" aria-label="Lab">
+      {list.map(([t, label], i) => (
+        <button
+          key={t}
+          ref={(el) => {
+            refs.current[i] = el
+          }}
+          type="button"
+          role="tab"
+          id={`wf-tab-${t}`}
+          aria-selected={tab === t}
+          aria-controls="wf-tab-panel"
+          tabIndex={tab === t ? 0 : -1}
+          className="wf-tab"
+          onClick={() => onTab(t)}
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+            e.preventDefault()
+            const j = (i + (e.key === 'ArrowRight' ? 1 : list.length - 1)) % list.length
+            onTab(list[j][0])
+            refs.current[j]?.focus()
+          }}
+        >
+          {label}
+        </button>
+      ))}
     </div>
   )
 }
@@ -729,50 +1316,6 @@ function DrawTools(props: {
   )
 }
 
-/** A typed number with its unit. Values outside the range are brought back to it when the field is left. */
-function NumberField({ spec, value, onChange }: { spec: SettingSpec; value: number; onChange: (v: number) => void }) {
-  const decimals = spec.integer ? 0 : Math.max(0, -Math.floor(Math.log10(spec.step)))
-  const [draft, setDraft] = useState<string | null>(null)
-  const shown = draft ?? value.toFixed(decimals)
-  const commit = (text: string) => {
-    const v = Number(text.replace('−', '-'))
-    if (text.trim() !== '' && Number.isFinite(v)) onChange(Math.min(spec.max, Math.max(spec.min, spec.integer ? Math.round(v) : v)))
-    setDraft(null)
-  }
-  return (
-    <label className="wf-field">
-      <span className="wf-field__label">{spec.label}</span>
-      <span className="wf-number">
-        <input
-          className="reading wf-number__input"
-          type="text"
-          inputMode="decimal"
-          value={shown}
-          onChange={(e) => {
-            setDraft(e.target.value)
-            const v = Number(e.target.value.replace('−', '-'))
-            if (e.target.value.trim() !== '' && Number.isFinite(v) && v >= spec.min && v <= spec.max && (!spec.integer || Number.isInteger(v))) onChange(v)
-          }}
-          onBlur={(e) => commit(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') commit(e.currentTarget.value)
-            else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-              e.preventDefault()
-              const next = Math.min(spec.max, Math.max(spec.min, value + (e.key === 'ArrowUp' ? 1 : -1) * spec.step * (e.shiftKey ? 10 : 1)))
-              setDraft(null)
-              onChange(Number(next.toFixed(decimals)))
-            }
-          }}
-        />
-        {spec.unit && <span className="wf-number__unit">{spec.unit}</span>}
-      </span>
-      <span className="visually-hidden">
-        From {spec.min} to {spec.max} {spec.unit}
-      </span>
-    </label>
-  )
-}
-
 /** Silent while loading except for one small line; speaks only on failure, in plain words. */
 function SolverStatus({ status, error, onRetry }: { status: string; error: string | null; onRetry: () => void }) {
   if (status === 'failed')
@@ -799,7 +1342,7 @@ function SolverStatus({ status, error, onRetry }: { status: string; error: strin
   return null
 }
 
-function HelpCard({ drawn, onClose }: { drawn: boolean; onClose: () => void }) {
+function HelpCard({ drawn, tab, onClose }: { drawn: boolean; tab: Tab; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     ref.current?.focus()
@@ -815,9 +1358,13 @@ function HelpCard({ drawn, onClose }: { drawn: boolean; onClose: () => void }) {
         ) : (
           <li>Pick a potential on the right, then drag its handles on the graph or type numbers.</li>
         )}
-        <li>Click a level, or use the arrow keys, to show its state.</li>
-        <li>Switch the lower graph between |Ψ|², Ψ, or both.</li>
-        <li>Drag across |Ψ|² to see the chance of finding the particle there.</li>
+        {tab === 'bound' ? (
+          <li>Click a level, or use the arrow keys, to show its state.</li>
+        ) : (
+          <li>Choose a mix on the right, or click levels on the graph to add or remove them.</li>
+        )}
+        <li>Switch the lower graph between |Ψ|², Ψ, or both. Drag across |Ψ|² to choose a region.</li>
+        <li>Measure many shows where the particle is found; Measure this one collapses Ψ.</li>
         <li>Play to watch time pass. Restart returns to 0 fs; Reset starts over.</li>
         <li>Space plays and pauses.</li>
       </ul>
@@ -827,4 +1374,3 @@ function HelpCard({ drawn, onClose }: { drawn: boolean; onClose: () => void }) {
     </div>
   )
 }
-
