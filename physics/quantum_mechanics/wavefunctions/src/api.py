@@ -148,3 +148,32 @@ def keep_psi(settings, visible, x, re, im):
     """"Keep Psi when the potential changes": Psi (samples on a grid) in the
     new potential's levels in a wide region (see states.py)."""
     return states.keep_wide(settings, [float(v) for v in visible], x, re, im)
+
+
+def solve_moving(settings):
+    """The levels for the Moving particle tab: those a packet on the page can
+    use (energies up to states.moving_cut), with their box-state amounts so
+    the page can make packets itself. settings: kind, sizes, mass, quality."""
+    global _next_id
+    t0 = time.perf_counter()
+    sol, keep = states.solve_moving(settings, settings.get("quality", "accurate"))
+    ms = (time.perf_counter() - t0) * 1000
+    sid = _next_id
+    _next_id += 1
+    _solutions[sid] = sol
+    while len(_solutions) > KEEP:
+        _solutions.popitem(last=False)
+    k = int(np.sum(keep))
+    return {
+        "id": sid,
+        "kind": sol.potential.kind,
+        "n_states": sol.n_states,
+        "x": sol.x,
+        "V": sol.V,
+        "energies": sol.energies[:k],
+        "psi": np.ascontiguousarray(sol.psi[:k]),
+        "vectors": np.ascontiguousarray(sol.vectors[:, :k].T),
+        "region": list(sol.region),
+        "view": list(sol.potential.view),
+        "ms": ms,
+    }

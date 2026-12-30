@@ -336,6 +336,15 @@ def empty(s):
     return _open("empty", lambda x: np.zeros_like(x, dtype=float), _view(s))
 
 
+def open_well(s):
+    """A well in open surroundings: 0 eV outside (where the particle travels),
+    -depth inside. For moving packets; the bound-state wells keep their floor at 0."""
+    d = _get(s, "depth", 5.0, 0.0, 30.0, "The depth", "eV")
+    w = _get(s, "width", 1.0, 0.01, 5.0, "The width", "nm")
+    lo, hi = -w / 2, w / 2
+    return _open("open-well", lambda x: -d * _box(x, lo, hi), _view(s), [lo, hi])
+
+
 # ------------------------------------------------------------------- drawn
 
 #: Two drawn points closer than this (in nm) count as one vertical jump.
@@ -346,7 +355,10 @@ def drawn(s):
     """A potential given as points (x, V), joined by straight lines.
 
     Points must be in order of x. Two points at the same x make a vertical
-    jump. The ends of the drawing are hard walls, as on the page.
+    jump. The ends of the drawing are hard walls, as on the page, unless
+    "open" is true: then the potential goes on beyond each end at the height
+    the drawing ends with, and the region is wider than the view (as for the
+    other open surroundings), with the view given by "view" (half-width, nm).
     """
     pts = s.get("points")
     if not isinstance(pts, (list, tuple)) or len(pts) < 2:
@@ -376,6 +388,12 @@ def drawn(s):
         # jump sees that point, and that cell is averaged.
         return np.interp(q, x, v)
 
+    if s.get("open"):
+        # np.interp continues at the end values beyond the drawing.
+        view = _view(s)
+        if x[0] < view[0] or x[-1] > view[1]:
+            raise ValueError("An open drawing must lie inside the visible graph.")
+        return _open("drawn", V, view, jumps)
     region = (float(x[0]), float(x[-1]))
     return Potential("drawn", V, region=region, view=region, jumps=jumps, limit=np.inf, walls=True)
 
@@ -388,6 +406,7 @@ _PLAIN = {
     "step": step,
     "two-barriers": two_barriers,
     "empty": empty,
+    "open-well": open_well,
     "drawn": drawn,
 }
 _WITH_MASS = {

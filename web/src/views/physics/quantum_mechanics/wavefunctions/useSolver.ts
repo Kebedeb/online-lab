@@ -22,12 +22,12 @@ export function defaultSolver(): Solver {
 
 export type SolverStatus = 'loading' | 'ready' | 'failed'
 
-export interface SolverState {
+export interface SolverState<S extends Solution = Solution> {
   status: SolverStatus
   /** Share of the download done, 0 to 1, while loading. */
   progress: number
   /** The newest solution received (starts as the saved opening example). */
-  solution: Solution
+  solution: S
   /** A message when solving the current settings failed (null otherwise, also while they are being solved). */
   error: string | null
   retry: () => void
@@ -35,23 +35,35 @@ export interface SolverState {
   request: (<T>(fn: string, args: unknown[], lane: string) => Promise<T | null>) | null
 }
 
+/** Which solver function to call, and how its answer becomes a solution (by default api.solve). */
+export interface SolveWith<S extends Solution> {
+  fn: string
+  lane: string
+  convert: (key: string, value: unknown, quality: 'quick' | 'accurate') => S
+  /** Solve the opening's settings again once Python has loaded (its saved copy lacks something the page needs). */
+  resolveOpening?: boolean
+}
+
+const SOLVE: SolveWith<Solution> = { fn: 'solve', lane: 'solve', convert: (key, value) => fromSolver(key, value as SolveAnswer) }
+
 /**
  * Starts the solver in the background and solves the newest settings. While
  * the visitor drags, quick solves run; on release, an accurate one. Older
  * requests are dropped (the newest wins).
  */
-export function useSolver(
+export function useSolver<S extends Solution = Solution>(
   settings: Settings,
   quality: 'quick' | 'accurate',
-  opening: Solution,
+  opening: S,
   makeSolver: () => Solver = defaultSolver,
   /** Levels known without solving (hydrogen): no solve is asked for while it is given. */
-  exact: Solution | null = null,
-): SolverState {
+  exact: S | null = null,
+  using: SolveWith<S> = SOLVE as unknown as SolveWith<S>,
+): SolverState<S> {
   const solver = useRef<Solver | null>(null)
   const [status, setStatus] = useState<SolverStatus>('loading')
   const [progress, setProgress] = useState(0)
-  const [solution, setSolution] = useState<Solution>(opening)
+  const [solution, setSolution] = useState<S>(opening)
   // The settings whose solve failed, so an old failure is not shown for new settings.
   const [failed, setFailed] = useState<{ key: string; message: string } | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -83,7 +95,7 @@ export function useSolver(
   const shown = useRef({ seq: 0 })
   // The last request: the same settings are not asked for twice (an accurate
   // answer also serves for quick).
-  const asked = useRef({ key: opening.key, quality: 'accurate' as 'quick' | 'accurate' })
+  const asked = useRef({ key: using.resolveOpening ? '' : opening.key, quality: 'accurate' as 'quick' | 'accurate' })
   const nextSeq = useRef(0)
   const mounted = useRef(true)
   useEffect(() => {
@@ -100,12 +112,12 @@ export function useSolver(
     asked.current = { key, quality }
     const seq = ++nextSeq.current
     solver.current
-      .call<SolveAnswer>('solve', [{ ...settings, quality } as never], 'solve')
+      .call<unknown>(using.fn, [{ ...settings, quality } as never], using.lane)
       .then((r) => {
         if (!mounted.current || r.status !== 'done' || seq < shown.current.seq) return
         shown.current = { seq }
         setFailed(null)
-        setSolution(fromSolver(key, r.value))
+        setSolution(using.convert(key, r.value, quality))
       })
       .catch((e: Error) => {
         if (mounted.current && seq >= shown.current.seq) setFailed({ key, message: e.message })

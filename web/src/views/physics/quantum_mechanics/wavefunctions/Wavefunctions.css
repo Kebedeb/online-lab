@@ -566,65 +566,62 @@
 
 /* ---- Superposition: the mix, level by level ---- */
 
+.wf-terms-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* Level | amount slider | amount | phase | remove: one line per level. */
+.wf-terms__head,
+.wf-term {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(2.5rem, 1fr) 4.5rem 3.5rem 1.75rem;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.wf-terms__head {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
 .wf-terms {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.wf-term {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding-bottom: var(--space-2);
-  border-bottom: var(--rule) solid var(--line);
-}
-
-.wf-term__head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
 .wf-term__name {
   font-weight: 560;
-}
-
-.wf-term__energy {
-  color: var(--muted);
-  font-size: var(--text-sm);
+  white-space: nowrap;
 }
 
 .wf-term__remove.button {
-  margin-left: auto;
-  min-width: 2rem;
+  min-width: 0;
+  width: 1.75rem;
+  padding-inline: 0;
   justify-content: center;
 }
 
-.wf-term__control {
-  display: grid;
-  grid-template-columns: 3.75rem minmax(0, 1fr) 7rem;
-  align-items: center;
-  gap: var(--space-2);
+/* The typed numbers in a line: no visible label (the head names the columns), tighter. */
+.wf-term .wf-field {
+  display: block;
 }
 
-.wf-term__label {
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-
-/* The typed number beside a slider: its visible label is the row's. */
-.wf-term__control .wf-field {
-  grid-template-columns: 0 7rem;
-  gap: 0;
-}
-
-.wf-term__control .wf-field__label {
+.wf-term .wf-field__label {
+  position: absolute;
   overflow: hidden;
-  width: 0;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.wf-term .wf-number__input {
+  padding-inline: var(--space-1);
 }
 
 .wf-slider {
@@ -720,6 +717,24 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+}
+
+.wf-measure__button {
+  white-space: nowrap;
+}
+
+.wf-narrow-only {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  .wf-wide-only {
+    display: none;
+  }
+
+  .wf-narrow-only {
+    display: inline;
+  }
 }
 
 /* "Stationary state": beside the time while a single level plays. */
@@ -1185,4 +1200,103 @@
   .wf-time {
     margin-left: 0;
   }
+}
+
+/* ---- Moving particle ---- */
+
+/* A tab kept while another is shown. */
+.wf-tab-host[hidden] {
+  display: none;
+}
+
+.wf-tab-host {
+  display: contents;
+}
+
+/* The chances: large numbers at the top of the graph (the graph keeps room for them), as on the Stern–Gerlach bench. */
+.wf-chances {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.wf-chance {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.wf-chance__name {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.wf-chance__value {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: var(--leading-tight);
+}
+
+.wf-chance[data-lit] .wf-chance__value {
+  color: var(--text);
+}
+
+.wf-lab--both .wf-chance__value {
+  font-size: var(--text-lg);
+}
+
+@media (max-width: 40rem) {
+  .wf-chance {
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+  }
+
+  .wf-chance__value {
+    font-size: var(--text-md);
+  }
+}
+
+/* The particle's handles: on the hump, at the arrow's tip, on the particle energy line. */
+.wf-hump .wf-handle__mark,
+.wf-energy-handle .wf-handle__mark {
+  border-color: var(--q1);
+}
+
+.wf-arrow-tip .wf-handle__mark {
+  border-radius: 50%;
+}
+
+/* One packet's settings. */
+.wf-packet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.wf-packet + .wf-packet {
+  padding-top: var(--space-3);
+  border-top: var(--rule) solid var(--line);
+}
+
+.wf-packet__name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0;
+  font-weight: 560;
 }

@@ -1,7 +1,7 @@
 {
   "name": "Wavefunctions",
   "language": "python",
-  "description": "See the energy levels and wavefunctions of any potential, or draw your own.",
+  "description": "Energy levels, superpositions, and tunneling, in any potential you choose or draw.",
   "inputs": [
     { "id": "width", "label": "Width", "unit": "nm", "min": 0.1, "max": 10, "default": 1 },
     { "id": "depth", "label": "Depth", "unit": "eV", "min": 0.1, "max": 50, "default": 10 },

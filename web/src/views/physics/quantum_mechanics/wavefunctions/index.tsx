@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { activeLevels } from '@physics/quantum_mechanics/wavefunctions/src/animate'
 import {
   beginStroke,
@@ -21,7 +21,6 @@ import {
   addTerm,
   amounts,
   averageEnergy,
-  averagePosition as meanPosition,
   dropMissing,
   equal,
   histogram,
@@ -56,17 +55,19 @@ import { simulationPath } from '../../../../simulations/schema'
 import type { SimulationViewProps } from '../../../../simulations/views'
 import { HBAR } from '@physics/quantum_mechanics/wavefunctions/src/animate'
 import { readPalette, type Palette } from './draw'
+import { useDelayed, useMedia, useOnScreen, useSettle } from './labHooks'
+import { DrawTools, PartToggles, PlayButton, RestartButton, SolverStatus, SPEED_NAMES, SPEEDS, type Tab, BINS, DIM_AFTER, HUMP_SHARE, LEAST_WATCH, MOST_TURNS, SPREADS_PER_SECOND, STEP_SHARE, Tabs, TimeDisplay, Values, type View, ViewSwitch } from './labParts'
+import { MovingLab } from './MovingLab'
 import { Gallery, PotentialPicture } from './Gallery'
 import { type Bars, EnergyGraph, levelName, type MixMarks, type WaveParts, WaveGraph } from './graphs'
 import { type Handle, handlesFor } from './handles'
-import { LineSample } from './Legend'
 import { type Clock, createClock, densityOf, type Source, useTime, waveAt } from './live'
 import { MixPanel, type PresetChoice, type PresetId } from './MixPanel'
 import { NumberField } from './NumberField'
 import {
+  alwaysBound,
   averagePosition,
   axisFor,
-  blendAxis,
   displayRange,
   energyAxis,
   type FreeAnswer,
@@ -76,36 +77,18 @@ import {
   hydrogenSolution,
   MOST_LEVELS,
   rateLabel,
-  regionProbability,
   settingsKey,
   signed,
   type Solution,
-  timeLabel,
   unlimited,
 } from './solution'
-import { type Solver, useSolver } from './useSolver'
+import { defaultSolver, type Solver, useSolver } from './useSolver'
 import './Wavefunctions.css'
 
-type View = 'density' | 'wave' | 'both'
-type Tab = 'bound' | 'mix'
-const SPEEDS = [0.25, 0.5, 1, 2, 4]
-const SPEED_NAMES = ['¼×', '½×', '1×', '2×', '4×']
-/** Step moves time on by this share of the 4-second cycle at normal speed. */
-const STEP_SHARE = 1 / 16
+/** The two tabs that share one potential and its bound levels. */
+type StatesTab = 'bound' | 'mix'
 /** A drawing first offers this many levels; "Show more" offers up to MOST_LEVELS. */
 const DRAWN_FIRST = 10
-/** Old results are dimmed only after this long (ms), so quick solves while dragging never flicker. */
-const DIM_AFTER = 250
-/** How long the axes take to settle after a drag (ms). */
-const SETTLE = 300
-/** With Re Ψ or Im Ψ shown, no level turns more often than this per second. */
-const MOST_TURNS = 4
-/** A narrow hump after a measurement: its width as a share of the visible graph (as in free.py). */
-const HUMP_SHARE = 0.02
-/** After a measurement, 1 s on screen at normal speed is this many spreading times of the hump. */
-const SPREADS_PER_SECOND = 1.5
-/** Bins for the measurement bars across the visible graph. */
-const BINS = 60
 /** "Keep Ψ": say so when more than this share could not be kept. */
 const KEEP_NOTE = 0.01
 
@@ -159,7 +142,7 @@ function single(level: number): Quantum {
   return { kind: 'mix', terms: [{ level, share: 1, phase: 0 }], preset: 'custom', basis: null }
 }
 
-function openingTabs(reduced: boolean): Record<Tab, TabState> {
+function openingTabs(reduced: boolean): Record<StatesTab, TabState> {
   return {
     bound: { quantum: single(0), playing: false, before: null, found: null, note: null, busy: null },
     mix: { quantum: { kind: 'mix', terms: equal([0, 1]), preset: 'p12', basis: null }, playing: !reduced, before: null, found: null, note: null, busy: null },
@@ -190,19 +173,67 @@ export default function WavefunctionsPage({ simulation }: SimulationViewProps) {
   return <WavefunctionsLab page={simulationPath(simulation)} />
 }
 
+const PART_OF: Record<Tab, string> = { bound: '', mix: '/superposition', moving: '/moving' }
+
 /** The tab, from the address (so it can be linked to, and Back works), or kept here when there is no address (tests). */
 function useTab(page?: string): [Tab, (t: Tab) => void] {
   const route = useHashRoute()
   const [local, setLocal] = useState<Tab>('bound')
   if (!page) return [local, setLocal]
   const part = route.kind === 'page' ? splitPart(route.path).part : null
-  const tab: Tab = part === 'superposition' ? 'mix' : 'bound'
-  return [tab, (t: Tab) => (location.hash = `#/${page}${t === 'mix' ? '/superposition' : ''}`)]
+  const tab: Tab = part === 'superposition' ? 'mix' : part === 'moving' ? 'moving' : 'bound'
+  return [tab, (t: Tab) => (location.hash = `#/${page}${PART_OF[t]}`)]
 }
 
-/** The lab. `makeSolver` is for tests, which pass a stand-in for Python. */
+/**
+ * The lab: Bound states and Superposition share one potential; Moving
+ * particle has its own surroundings and particle. Both stay mounted once
+ * seen (the hidden one keeps everything), and they share the view, the
+ * wavefunction's part switches and the Python solver. `makeSolver` is for
+ * tests, which pass a stand-in for Python.
+ */
 export function WavefunctionsLab({ makeSolver, page }: { makeSolver?: () => Solver; page?: string }) {
   const [tab, setTab] = useTab(page)
+  const [statesTab, setStatesTab] = useState<StatesTab>(tab === 'moving' ? 'bound' : tab)
+  if (tab !== 'moving' && tab !== statesTab) setStatesTab(tab)
+  const [movingSeen, setMovingSeen] = useState(tab === 'moving')
+  if (tab === 'moving' && !movingSeen) setMovingSeen(true)
+  const [view, setView] = useState<View>('density')
+  const [parts, setParts] = useState<WaveParts>(PARTS)
+  // One solver for both: Python loads once.
+  const solverFor = useMemo(() => {
+    let made: Solver | null = null
+    return () => (made ??= (makeSolver ?? defaultSolver)())
+  }, [makeSolver])
+  const shared = { view, onView: setView, parts, onParts: setParts }
+  return (
+    <>
+      <div className="wf-tab-host" hidden={tab === 'moving'}>
+        <StatesLab makeSolver={solverFor} tab={statesTab} onTab={setTab} active={tab !== 'moving'} {...shared} />
+      </div>
+      {movingSeen && (
+        <div className="wf-tab-host" hidden={tab !== 'moving'}>
+          <MovingLab makeSolver={solverFor} onTab={setTab} active={tab === 'moving'} {...shared} />
+        </div>
+      )}
+    </>
+  )
+}
+
+interface StatesProps {
+  makeSolver: () => Solver
+  tab: StatesTab
+  onTab: (t: Tab) => void
+  /** False while the Moving particle tab is shown: no keys, no playing. */
+  active: boolean
+  view: View
+  onView: (v: View) => void
+  parts: WaveParts
+  onParts: (p: WaveParts) => void
+}
+
+/** Bound states and Superposition. */
+function StatesLab({ makeSolver, tab, onTab: setTab, active, view, onView: setView, parts, onParts: setParts }: StatesProps) {
   const reduced = useMedia('(prefers-reduced-motion: reduce)')
 
   // ---- The potential
@@ -239,14 +270,14 @@ export function WavefunctionsLab({ makeSolver, page }: { makeSolver?: () => Solv
 
   // ---- The two tabs' states. Both share the potential, settings and view.
   const [tabs, setTabs] = useState(() => openingTabs(reduced))
-  const patch = useCallback((which: Tab, f: (s: TabState) => TabState) => setTabs((ts) => ({ ...ts, [which]: f(ts[which]) })), [])
+  const patch = useCallback((which: StatesTab, f: (s: TabState) => TabState) => setTabs((ts) => ({ ...ts, [which]: f(ts[which]) })), [])
   const cur = tabs[tab]
   const q = cur.quantum
 
   // Time, outside React: each tab keeps its own.
   const [clock] = useState<Clock>(() => createClock())
-  const times = useRef<Record<Tab, number>>({ bound: 0, mix: 0 })
-  const shownTab = useRef<Tab>(tab)
+  const times = useRef<Record<StatesTab, number>>({ bound: 0, mix: 0 })
+  const shownTab = useRef<StatesTab>(tab)
   useLayoutEffect(() => {
     if (shownTab.current === tab) return
     times.current[shownTab.current] = clock.get()
@@ -322,8 +353,6 @@ export function WavefunctionsLab({ makeSolver, page }: { makeSolver?: () => Solv
   }, [source, tab, q.kind, n, shares, meanEnergy])
 
   // ---- View, region, pointer
-  const [view, setView] = useState<View>('density')
-  const [parts, setParts] = useState<WaveParts>(PARTS)
   const [region, setRegion] = useState<[number, number] | null>(null)
   const [pointer, setPointer] = useState<number | null>(null)
   const [helpOpen, setHelpOpen] = useState(false)
@@ -344,7 +373,8 @@ export function WavefunctionsLab({ makeSolver, page }: { makeSolver?: () => Solv
     if (q.kind === 'free' && q.free.origin === 'collapse') {
       // A narrow hump spreads in about its spreading time 2mσ²/ħ: slow enough to watch.
       const spreadTime = (q.free.width ** 2 * Number(settings.mass)) / (HBAR2_2M / HBAR)
-      const r = SPREADS_PER_SECOND * spreadTime * speed
+      let r = SPREADS_PER_SECOND * spreadTime * speed
+      if (q.free.pauseAt !== null) r = Math.min(r, (q.free.pauseAt / LEAST_WATCH) * speed)
       if (turns === null) return r
       let top = 0
       for (const n of source.active) if (shares[n] > 1e-3) top = Math.max(top, Math.abs(source.levels.energies[n]))
@@ -362,7 +392,7 @@ export function WavefunctionsLab({ makeSolver, page }: { makeSolver?: () => Solv
   const setPlaying = useCallback((p: boolean | ((was: boolean) => boolean)) => patch(tab, (s) => ({ ...s, playing: typeof p === 'function' ? p(s.playing) : p, found: null })), [patch, tab])
   useEffect(() => {
     // Stops when paused, off screen, or hidden (browsers do not run frames in hidden tabs).
-    if (!playing || !onScreen) return
+    if (!playing || !onScreen || !active) return
     let frame = 0
     let last = performance.now()
     const tick = (now: number) => {
@@ -381,7 +411,7 @@ export function WavefunctionsLab({ makeSolver, page }: { makeSolver?: () => Solv
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [playing, onScreen, clock, patch])
+  }, [playing, onScreen, active, clock, patch])
   const restart = () => {
     setTime(0)
     patch(tab, (s) => ({ ...s, found: null }))
@@ -478,7 +508,7 @@ export function WavefunctionsLab({ makeSolver, page }: { makeSolver?: () => Solv
   const afterPotentialChange = (keeping: boolean) => {
     zeroTimes()
     setTabs((ts) => {
-      const fix = (s: TabState, which: Tab): TabState => {
+      const fix = (s: TabState, which: StatesTab): TabState => {
         const back: Quantum | null = s.quantum.kind === 'free' ? (s.before?.quantum.kind === 'mix' ? s.before.quantum : { kind: 'mix', terms: s.quantum.terms, preset: s.quantum.preset, basis: null }) : null
         if (which === 'mix' && keeping) return { ...s, found: null, before: null }
         return { ...s, found: null, before: null, note: null, quantum: back ?? s.quantum }
@@ -683,12 +713,13 @@ export function WavefunctionsLab({ makeSolver, page }: { makeSolver?: () => Solv
   }
 
   // Keys: Space plays and pauses unless typing; undo and redo while drawing.
-  const drawingKeys = useRef({ drawn, undo: drawUndo, redo: drawRedo, toggle: () => setPlaying((p) => !p) })
+  const drawingKeys = useRef({ active, drawn, undo: drawUndo, redo: drawRedo, toggle: () => setPlaying((p) => !p) })
   useEffect(() => {
-    drawingKeys.current = { drawn, undo: drawUndo, redo: drawRedo, toggle: () => setPlaying((p) => !p) }
+    drawingKeys.current = { active, drawn, undo: drawUndo, redo: drawRedo, toggle: () => setPlaying((p) => !p) }
   })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (!drawingKeys.current.active) return
       // Keys sent to the page itself have no element.
       const el = e.target instanceof HTMLElement ? e.target : null
       const typing = !!el && (el.closest('input, select, textarea, [contenteditable="true"]') !== null || el.isContentEditable)
@@ -736,6 +767,7 @@ export function WavefunctionsLab({ makeSolver, page }: { makeSolver?: () => Solv
     e.preventDefault()
   }
 
+  const emptyText = alwaysBound(settings) ? 'The only level is too close to the rim to show' : 'No bound states'
   const xTitle = shape.radial ? 'Distance from the nucleus (nm)' : 'Position (nm)'
   const free = q.kind === 'free' ? q.free : null
   const empty = source === null
@@ -792,6 +824,7 @@ export function WavefunctionsLab({ makeSolver, page }: { makeSolver?: () => Solv
             onHandleStep={onHandleStep}
             drawing={drawn ? { values: drawingValues, tool, cursor, empty: !drawnYet } : null}
             onStroke={onStroke}
+            emptyText={emptyText}
           />
           <ViewSwitch view={view} onView={setView} />
           <LiveGraphs
@@ -872,7 +905,7 @@ export function WavefunctionsLab({ makeSolver, page }: { makeSolver?: () => Solv
                 )}
               </div>
             ) : n === 0 ? (
-              orphan ? <p className="wf-muted">No levels for these settings yet</p> : <p className="wf-muted">No bound states</p>
+              orphan ? <p className="wf-muted">No levels for these settings yet</p> : <p className="wf-muted">{emptyText}</p>
             ) : tab === 'bound' ? (
               <div className="wf-stepper" role="group" aria-label="Level">
                 <span className="wf-field__label">Level</span>
@@ -971,12 +1004,16 @@ export function WavefunctionsLab({ makeSolver, page }: { makeSolver?: () => Solv
             <option value={1}>1</option>
             <option value={1000}>1,000</option>
           </select>
-          <button type="button" className="button" onClick={measureMany} disabled={empty || cur.busy !== null}>
+          <button type="button" className="button wf-measure__button" aria-label="Measure many" onClick={measureMany} disabled={empty || cur.busy !== null}>
             Measure many
           </button>
           {canMeasureOne && (
-            <button type="button" className="button" onClick={measureOne} disabled={empty || !request || cur.busy !== null}>
-              Measure this one
+            <button type="button" className="button wf-measure__button" aria-label="Measure this one" onClick={measureOne} disabled={empty || !request || cur.busy !== null}>
+              {/* On a phone, a shorter name keeps each button on one line. */}
+              <span className="wf-wide-only">Measure this one</span>
+              <span className="wf-narrow-only" aria-hidden="true">
+                Measure one
+              </span>
             </button>
           )}
         </div>
@@ -1037,312 +1074,7 @@ function LiveGraphs(props: {
   )
 }
 
-/** Average position, energy and region: those that change are updated as time passes. */
-function Values(props: {
-  clock: Clock
-  source: Source | null
-  live: boolean
-  stale: boolean
-  radial: boolean
-  energy: { name: string; value: number }
-  staticPosition: number | null
-  region: [number, number] | null
-}) {
-  const { clock, source, live, region } = props
-  const t = useSyncExternalStore(live || region ? clock.subscribe : noSubscribe, clock.get)
-  const d = useMemo(() => (source && (live || region) ? densityOf(waveAt(source, t)) : null), [source, t, live, region])
-  const position = props.staticPosition ?? (d && source ? meanPosition(source.levels.x, d) : 0)
-  const share = region && d && source ? regionProbability(source.levels.x, d, region[0], region[1]) : null
-  return (
-    <dl className={`wf-values ${props.stale ? 'wf-values--stale' : ''}`}>
-      <div>
-        <dt>{props.energy.name}</dt>
-        <dd className="reading">{signed(props.energy.value, 3)} eV</dd>
-      </div>
-      <div>
-        <dt>{props.radial ? 'Average distance ⟨r⟩' : 'Average position ⟨x⟩'}</dt>
-        <dd className="reading">{signed(position, 3)} nm</dd>
-      </div>
-      {region && share !== null && (
-        <>
-          <div>
-            <dt>Region</dt>
-            <dd className="reading">
-              {signed(region[0], 2)} to {signed(region[1], 2)} nm
-            </dd>
-          </div>
-          <div>
-            <dt>Probability in region</dt>
-            <dd className="reading wf-values__share">{(100 * share).toFixed(1)}%</dd>
-          </div>
-        </>
-      )}
-    </dl>
-  )
-}
-
-const noSubscribe = () => () => {}
-
-function PlayButton({ clock, playing, pauseAt, onToggle }: { clock: Clock; playing: boolean; pauseAt: number | null; onToggle: () => void }) {
-  // Only re-drawn when the pause point is reached, not every frame.
-  const atEnd = useSyncExternalStore(clock.subscribe, () => pauseAt !== null && clock.get() >= pauseAt)
-  return (
-    <button type="button" className="button button--primary wf-play" onClick={onToggle} disabled={atEnd && !playing}>
-      <span aria-hidden="true" className="wf-play__icon">
-        {playing ? '❚❚' : '▶'}
-      </span>
-      {playing ? 'Pause' : 'Play'}
-    </button>
-  )
-}
-
-function RestartButton({ clock, onRestart }: { clock: Clock; onRestart: () => void }) {
-  const atStart = useSyncExternalStore(clock.subscribe, () => clock.get() === 0)
-  return (
-    <button type="button" className="button" onClick={onRestart} disabled={atStart}>
-      Restart
-    </button>
-  )
-}
-
-function TimeDisplay({ clock, rate, playing, stationary, pauseAt }: { clock: Clock; rate: number; playing: boolean; stationary: boolean; pauseAt: number | null }) {
-  const t = useTime(clock)
-  const left = pauseAt !== null && t >= pauseAt
-  return (
-    <span className="wf-time">
-      {/* One level only changes its phase: |Ψ|² stays still, on purpose. */}
-      {playing && stationary && <span className="wf-stationary">Stationary state</span>}
-      {left && <span className="wf-stationary wf-left">Left the graph</span>}
-      Time <span className="reading">{timeLabel(t, rate)}</span>
-    </span>
-  )
-}
-
-function Tabs({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
-  const list: [Tab, string][] = [
-    ['bound', 'Bound states'],
-    ['mix', 'Superposition'],
-  ]
-  const refs = useRef<(HTMLButtonElement | null)[]>([])
-  return (
-    <div className="wf-tabs" role="tablist" aria-label="Lab">
-      {list.map(([t, label], i) => (
-        <button
-          key={t}
-          ref={(el) => {
-            refs.current[i] = el
-          }}
-          type="button"
-          role="tab"
-          id={`wf-tab-${t}`}
-          aria-selected={tab === t}
-          aria-controls="wf-tab-panel"
-          tabIndex={tab === t ? 0 : -1}
-          className="wf-tab"
-          onClick={() => onTab(t)}
-          onKeyDown={(e) => {
-            if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
-            e.preventDefault()
-            const j = (i + (e.key === 'ArrowRight' ? 1 : list.length - 1)) % list.length
-            onTab(list[j][0])
-            refs.current[j]?.focus()
-          }}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-/** A value that turns true only after it has been true for `ms` (and false at once). */
-function useDelayed(value: boolean, ms: number): boolean {
-  const [late, setLate] = useState(false)
-  useEffect(() => {
-    if (!value) return
-    const id = setTimeout(() => setLate(true), ms)
-    return () => {
-      clearTimeout(id)
-      setLate(false)
-    }
-  }, [value, ms])
-  return value && late
-}
-
-function useMedia(query: string): boolean {
-  const [matches, setMatches] = useState(() => window.matchMedia?.(query).matches ?? false)
-  useEffect(() => {
-    const m = window.matchMedia?.(query)
-    if (!m) return
-    const on = () => setMatches(m.matches)
-    m.addEventListener('change', on)
-    return () => m.removeEventListener('change', on)
-  }, [query])
-  return matches
-}
-
-/** Whether the element is on screen (the animation stops when it is scrolled away). */
-function useOnScreen(ref: RefObject<HTMLElement | null>): boolean {
-  const [on, setOn] = useState(true)
-  useEffect(() => {
-    const el = ref.current
-    if (!el || typeof IntersectionObserver === 'undefined') return
-    const io = new IntersectionObserver(([entry]) => setOn(entry.isIntersecting))
-    io.observe(el)
-    return () => io.disconnect()
-  }, [ref])
-  return on
-}
-
-/**
- * An axis range that moves smoothly to its target over SETTLE ms. It jumps
- * when `still` is set (during a drag the target is already frozen; with
- * reduced motion there is no movement) or when the kind of potential changes.
- */
-function useSettle(target: [number, number], kind: string, still: boolean): [number, number] {
-  const [shown, setShown] = useState(target)
-  const [shownKind, setShownKind] = useState(kind)
-  // A new kind of potential: jump straight to its axes.
-  if (shownKind !== kind) {
-    setShownKind(kind)
-    setShown(target)
-  }
-  const from = useRef(target)
-  const t0 = target[0]
-  const t1 = target[1]
-  useEffect(() => {
-    from.current = [t0, t1]
-    // Only when the kind changes: the axes then jump instead of settling.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind])
-  useEffect(() => {
-    const goal: [number, number] = [t0, t1]
-    let frame = 0
-    if (still) {
-      // Keep up with the target while still, so the settling starts from here.
-      from.current = goal
-      frame = requestAnimationFrame(() => setShown(goal))
-      return () => cancelAnimationFrame(frame)
-    }
-    const start = from.current
-    const began = performance.now()
-    const tick = (now: number) => {
-      const u = Math.min(1, (now - began) / SETTLE)
-      const next = blendAxis(start, goal, 1 - (1 - u) ** 3)
-      from.current = next
-      setShown(next)
-      if (u < 1) frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [t0, t1, still])
-  return still || shownKind !== kind ? target : shown
-}
-
-function ViewSwitch({ view, onView }: { view: View; onView: (v: View) => void }) {
-  const options: [View, string][] = [
-    ['density', 'Probability density'],
-    ['wave', 'Wavefunction'],
-    ['both', 'Both'],
-  ]
-  return (
-    <div className="wf-switch">
-      <div className="wf-segmented" role="radiogroup" aria-label="Lower graph shows">
-        {options.map(([v, label]) => (
-          <button key={v} type="button" role="radio" aria-checked={view === v} className="wf-segmented__option" onClick={() => onView(v)}>
-            {label}
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-/** The wavefunction graph's legend: each part with a sample of its line, turned on or off. */
-function PartToggles({ parts, onParts }: { parts: WaveParts; onParts: (p: WaveParts) => void }) {
-  const toggles: [keyof WaveParts, string, string, 'solid' | 'dashed' | 'dotted' | 'phase'][] = [
-    ['re', 'Real part Re Ψ', '--q2', 'solid'],
-    ['im', 'Imaginary part Im Ψ', '--q3', 'dashed'],
-    ['abs', 'Magnitude |Ψ|', '--q5', 'dotted'],
-    ['phase', 'Phase', '', 'phase'],
-  ]
-  return (
-    <div className="wf-parts" role="group" aria-label="Parts of the wavefunction shown">
-      {toggles.map(([k, label, color, style]) => (
-        <label key={k} className="wf-part">
-          <input type="checkbox" checked={parts[k]} onChange={(e) => onParts({ ...parts, [k]: e.target.checked })} />
-          {style === 'phase' ? (
-            <span className="wf-phase-key__wheel" aria-hidden="true" />
-          ) : (
-            <LineSample item={{ label, color, style, glow: true, width: style === 'dotted' ? 2.5 : 2 }} />
-          )}
-          <span>{label}</span>
-        </label>
-      ))}
-    </div>
-  )
-}
-
-function DrawTools(props: {
-  tool: 'draw' | 'erase'
-  onTool: (t: 'draw' | 'erase') => void
-  canUndo: boolean
-  canRedo: boolean
-  onUndo: () => void
-  onRedo: () => void
-  onClear: () => void
-}) {
-  return (
-    <div className="wf-draw-tools">
-      <div className="wf-segmented" role="radiogroup" aria-label="Drawing tool">
-        {(['draw', 'erase'] as const).map((t) => (
-          <button key={t} type="button" role="radio" aria-checked={props.tool === t} className="wf-segmented__option" onClick={() => props.onTool(t)}>
-            {t === 'draw' ? 'Draw' : 'Erase'}
-          </button>
-        ))}
-      </div>
-      <div className="wf-draw-tools__row">
-        <button type="button" className="button wf-small-button" onClick={props.onUndo} disabled={!props.canUndo}>
-          Undo
-        </button>
-        <button type="button" className="button wf-small-button" onClick={props.onRedo} disabled={!props.canRedo}>
-          Redo
-        </button>
-        <button type="button" className="button wf-small-button" onClick={props.onClear}>
-          Clear all
-        </button>
-      </div>
-    </div>
-  )
-}
-
-/** Silent while loading except for one small line; speaks only on failure, in plain words. */
-function SolverStatus({ status, error, onRetry }: { status: string; error: string | null; onRetry: () => void }) {
-  if (status === 'failed')
-    return (
-      <div className="wf-status wf-status--failed" role="alert">
-        <p>The solver could not be loaded, so levels for new settings cannot be found. Check the connection and try again.</p>
-        <button type="button" className="button wf-small-button" onClick={onRetry}>
-          Retry
-        </button>
-      </div>
-    )
-  if (error)
-    return (
-      <div className="wf-status wf-status--failed" role="alert">
-        <p>These settings could not be solved. Try different values.</p>
-      </div>
-    )
-  if (status === 'loading')
-    return (
-      <p className="wf-status wf-muted" aria-live="polite">
-        Loading the solver
-      </p>
-    )
-  return null
-}
-
-function HelpCard({ drawn, tab, onClose }: { drawn: boolean; tab: Tab; onClose: () => void }) {
+function HelpCard({ drawn, tab, onClose }: { drawn: boolean; tab: StatesTab; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     ref.current?.focus()

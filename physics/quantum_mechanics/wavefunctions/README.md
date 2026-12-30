@@ -117,7 +117,8 @@ which are resolved.
 | `several` | count (1–8), width, depth, spacing, field (eV/nm, −10 to 10, a constant slope about the center) |
 | `hydrogen` | ℓ (0–3), radius (nm, 1–20, default 3): the radial equation for u = rR, V = −e²/4πε₀r + ħ²ℓ(ℓ+1)/2mr² |
 | `barrier`, `step`, `two-barriers`, `empty` | height (eV, −30 to 30), widths, gap; view (half-width, 2–40 nm) |
-| `drawn` | points [x, V]: 2–5,000, x in order, total width 0.1–40 nm, \|V\| ≤ 100 eV; a repeated x is a vertical jump |
+| `open-well` | depth (eV, 0–30), width (nm, 0.01–5): V = −depth inside, 0 outside (the Moving particle tab's Well) |
+| `drawn` | points [x, V]: 2–5,000, x in order, total width 0.1–40 nm, \|V\| ≤ 100 eV; a repeated x is a vertical jump. With `open`: no walls, the potential goes on at the end heights beyond the drawing, inside a view of half-width `view` |
 
 **Where 0 eV is.** The finite, stepped, double and several wells measure
 energy from the bottom of the well: the floor is 0 eV and the surroundings
@@ -238,8 +239,12 @@ It checks that every ready-made potential at its defaults, quick and
 accurate, shows all its bound levels and at least one. It also checks 60
 finite wells (width 0.2–10 nm, depth 0.5–50 eV, mass 0.1–5 mₑ): the shown
 levels must equal the bound ones among the first 30, with at least one shown
-when the depth is 5 eV or more. The 0.2 nm, 0.5 eV, 0.1 mₑ well really has
-no level more than 0.015 eV below its rim.
+when the depth is 5 eV or more. The 0.2 nm, 0.5 eV, 0.1 mₑ well has one
+level, but only about 0.0064 eV below its rim, closer than the solver resolves
+(0.015 eV); the page then says "The only level is too close to the rim to
+show". Every finite, stepped, double and Pöschl–Teller well, and several wells
+without a field, has at least one level, so the page never says "No bound
+states" for them.
 
 ## Hydrogen on the page (`src/hydrogen.ts`)
 
@@ -341,6 +346,95 @@ are not drawn. `collapse_wide` and `keep_wide` in `src/states.py`:
 
 A solve takes 120–330 ms in Python on an ordinary laptop. In the browser,
 from the click to the new state, it takes 170–220 ms.
+
+## Moving particle (`src/moving.ts`, `states.solve_moving`)
+
+The third tab sends one or two Gaussian packets through open surroundings:
+empty space, a barrier, a step, a well (`open-well`), two barriers, or a
+drawing with no walls. 0 eV is the level the particle travels at, so a well
+goes below zero. The ranges the page offers are in `src/settings.json`
+under `"moving"`.
+
+**Region and states.** The graph shows −6 to 6 nm. The solver's region is
+three times as wide (−18 to 18 nm): the hidden thirds give the packet room to
+leave the graph. It uses 500 box states for 1 mₑ, √m times as many for
+heavier particles, at most 707 (250 to 353 for the quick solve used while
+dragging). The levels kept are those up to the highest energy a packet on the
+page can reach, `moving_cut(m)`: wavenumber √(10 eV·m/(ħ²/2m)) + 6/(2·0.3 nm).
+Measured: a region 3× the graph with 500 states transmits within 0.002 of the
+exact answer at every row of the table below; a region twice as wide with
+twice the states gives the same chances to 10⁻³.
+
+**Packets without Python.** ψ(x) = (2πσ²)^(−1/4) exp(−(x − x₀)²/4σ² + ik₀x)
+has a closed-form amount of each box state sin(k_j(x − a))·√(2/L):
+
+    G(q) = (8πσ²)^(1/4) exp(−σ²(q + k₀)² + i(q + k₀)x₀)
+    b_j  = √(2/L) (e^(−ik_j a) G(k_j) − e^(ik_j a) G(−k_j)) / 2i
+
+The solver returns each level's box-state amounts (`vectors`), so the page
+gets the packet's amounts of the levels as c = V·b, at once, without a
+solve. Only a change of the surroundings needs Python. Two packets are added
+with weights √(1 − s) and √s·e^(iφ) (s is the second one's share, φ its
+phase), and their sum is normalized as a whole, which is right also when they
+overlap. σ is the width of |Ψ|²; k₀ = √(2m(E − V(x₀)))/ħ, where E is the
+"Particle energy" setting and V(x₀) the ground under the packet.
+
+**Where a packet may start.** Inside the graph by 1.5σ, and 2σ clear of the
+obstacle (for a drawing: its first and last height changes). Dragging stops
+there. The kinetic energy is at least 0.5 eV.
+
+**Chances.** The probability left of the obstacle, inside it (barrier, well,
+drawing) or between two barriers, and right of it, over the whole region (so
+parts already off the graph still count). A step has two sides; empty space
+and a flat drawing have none. "Inside"/"Between" are not shown below 0.1%;
+the shown ones are rounded to 0.1% by largest remainders so they total exactly
+100.0%. When a one-packet run that headed for the obstacle ends, the sides
+are named Reflected and Transmitted.
+
+**When a run pauses.** Once less than 0.5% is on the graph. If part of it
+lingers (a slow part, a resonance between two barriers), at the latest at
+t₁ + 2·12 nm / v_max, where t₁ is when more than 10⁻⁴ first left the graph
+and v_max = ħ(k₀ + 4/(2σ))/m: nothing reflected from the hidden region's
+ends can be back on the graph sooner, so no reflection from a wall that is
+not drawn is ever shown.
+
+**Playing speed.** The fastest packet's center crosses the 12 nm graph in
+6 s at normal speed (the "1 s = … fs" label is this rate), unless Re or Im
+is shown, when no level with a share above 10⁻³ turns more than 4 times a
+second, as on the other tabs.
+
+**Tested** (`tests/test_moving.py`, `tests/moving.test.ts`,
+`web/.../moving.node.test.ts` with the real solver through the page's code):
+
+| Energy | Packet width | Barrier | Transmitted (exact) | Run |
+|---|---|---|---|---|
+| 5 eV | 0.6 nm | 6 eV, 0.2 nm | 0.2820 | within 0.003 |
+| 5 eV | 0.4 nm | 6 eV, 0.2 nm | 0.2912 | within 0.003 |
+| 2 eV | 0.6 nm | 3 eV, 0.2 nm | 0.3798 | within 0.003 |
+| 10 eV | 0.6 nm | 12 eV, 0.2 nm | 0.1295 | within 0.005 |
+| 1 eV | 0.6 nm | 1.5 eV, 0.3 nm | 0.3499 | within 0.003 |
+
+"Exact" is the plane-wave transmission averaged over the packet's
+wavenumbers (spread 1/(2σ)), from a transfer-matrix calculation in the test.
+Also tested: steps above and below the energy, a step too high (all
+reflected), a well, two barriers, eight corners (10 eV with a 0.3 nm packet,
+masses 0.1 and 10, the widest and tallest barrier, all within 0.01), empty
+space (speed and the width σ√(1 + (ħt/2mσ²)²) within 0.5%), two equal 5 eV
+packets (fringes π/k₀ = 0.274 nm apart; 180° swaps bright and dark), total
+probability and ⟨E⟩ constant to 10⁻⁹, and a drawing flat at its ends (no
+reflection).
+
+**Limits.** The barrier is at least 0.1 nm wide: at 0.05 nm and 15 eV the run
+was 0.017 off. A packet wider than the room beside the obstacle is narrowed
+to fit. Solve times (headless Chrome on the development laptop): 190–300 ms
+for 1 mₑ, 560–620 ms for heavier particles, about 30 ms for a quick solve.
+
+**Saved opening** (`src/moving-opening.json`, 157 KB): the 75 levels the
+opening packet uses, on every other grid point as 16-bit numbers, and the
+packet's amounts, so the opening appears and plays before Python has loaded.
+It has no box-state amounts, so the particle can be changed only once the
+opening has been solved again. `tests/test_moving_opening.py` checks it
+against a fresh solve; rewrite it with `WRITE_REFERENCE=1`.
 
 ## Drawing a potential (`src/drawing.ts`)
 

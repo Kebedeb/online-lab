@@ -31,6 +31,12 @@ export interface KindSpec {
 
 export const KINDS = settingsTable.kinds as KindSpec[]
 export const MASS = settingsTable.mass as SettingSpec
+/** The Moving particle tab's surroundings (0 eV is the level the particle travels at), and its particle's settings. */
+export const MOVING_KINDS = settingsTable.moving.kinds as KindSpec[]
+export const PARTICLE = settingsTable.moving.particle as SettingSpec[]
+/** Half-width of the Moving particle tab's graph (nm), and the hidden room on each side (as in potentials.py's ROOM). */
+export const MOVING_VIEW = 6
+export const ROOM = 1
 
 /** The settings of one potential: its kind, mass, and named values. */
 export interface Settings {
@@ -56,7 +62,7 @@ export interface Shape {
 }
 
 export function kindSpec(kind: string): KindSpec {
-  const spec = KINDS.find((k) => k.kind === kind)
+  const spec = KINDS.find((k) => k.kind === kind) ?? MOVING_KINDS.find((k) => k.kind === kind)
   if (!spec) throw new Error(`Unknown potential ${kind}.`)
   return spec
 }
@@ -91,10 +97,40 @@ function wells(centers: number[], w: number, d: number) {
   return { V, jumps }
 }
 
+/** Open surroundings, as potentials.py's _open: the region is the view with ROOM view-widths more on each side. */
+function open(kind: string, V: (x: number) => number, jumps: number[], half = MOVING_VIEW): Shape {
+  const pad = ROOM * 2 * half
+  return { kind, V, region: [-half - pad, half + pad], view: [-half, half], jumps, limit: null, walls: false, radial: false }
+}
+
 /** The potential for these settings. Assumes the settings are within their ranges. */
 export function shape(s: Settings): Shape {
   const m = s.mass === undefined ? MASS.default : Number(s.mass)
+  const half = s.view === undefined ? MOVING_VIEW : Number(s.view)
   switch (s.kind) {
+    case 'empty':
+      return open('empty', () => 0, [], half)
+    case 'barrier': {
+      const h = num(s, 'height')
+      const w = num(s, 'width')
+      return open('barrier', (x) => h * box(x, -w / 2, w / 2), [-w / 2, w / 2], half)
+    }
+    case 'open-well': {
+      const d = num(s, 'depth')
+      const w = num(s, 'width')
+      return open('open-well', (x) => (box(x, -w / 2, w / 2) ? -d : 0), [-w / 2, w / 2], half)
+    }
+    case 'step': {
+      const h = num(s, 'height')
+      return open('step', (x) => (x >= 0 ? h : 0), [0], half)
+    }
+    case 'two-barriers': {
+      const h = num(s, 'height')
+      const w = num(s, 'width')
+      const g = num(s, 'gap')
+      const [l1, r1, l2, r2] = [-g / 2 - w, -g / 2, g / 2, g / 2 + w]
+      return open('two-barriers', (x) => h * (box(x, l1, r1) + box(x, l2, r2)), [l1, r1, l2, r2], half)
+    }
     case 'infinite': {
       const w = num(s, 'width')
       const half = w / 2
@@ -233,6 +269,8 @@ export function shape(s: Settings): Shape {
       }
       const region: [number, number] = [xs[0], xs[xs.length - 1]]
       const jumps = xs.filter((x, i) => i < xs.length - 1 && xs[i + 1] - x <= 1e-9 && vs[i] !== vs[i + 1])
+      // Open: no walls; beyond each end the potential goes on at the height the drawing ends with.
+      if (s.open) return open('drawn', V, jumps, half)
       return { kind: s.kind, V, region, view: region, jumps, limit: Infinity, walls: true, radial: false }
     }
     default:

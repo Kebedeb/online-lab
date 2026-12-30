@@ -91,7 +91,7 @@ On a phone the bar wraps into rows and the bench scrolls sideways when the exper
 
 ### Trying the Wavefunctions lab
 
-Open **Wavefunctions** from the list (Physics → Quantum mechanics), or go to <http://localhost:5173/#/physics/quantum_mechanics/wavefunctions>. Like the Stern–Gerlach lab, it has no explanation text; the physics is in `physics/quantum_mechanics/wavefunctions/README.md`. It has two tabs under the title, **Bound states** and **Superposition**; the address ends in `/superposition` on the second, and the browser's Back button returns to the first.
+Open **Wavefunctions** from the list (Physics → Quantum mechanics), or go to <http://localhost:5173/#/physics/quantum_mechanics/wavefunctions>. Like the Stern–Gerlach lab, it has no explanation text; the physics is in `physics/quantum_mechanics/wavefunctions/README.md`. It has three tabs under the title, **Bound states**, **Superposition** and **Moving particle**; the address ends in `/superposition` or `/moving` on the second and third, and the browser's Back button returns to the previous tab.
 
 **What you should see first:** a finite well (a white box shape, its floor at 0 eV and its rim at 10 eV) with six gray energy levels, the lowest one amber, and below it an amber hump: where the particle is likely to be. The levels appear at once, before the solver has loaded; a small "Loading the solver" line sits at the bottom of the right panel for a few seconds the first time, then disappears.
 
@@ -116,7 +116,15 @@ Open **Wavefunctions** from the list (Physics → Quantum mechanics), or go to <
 3. In Custom, each level has an **Amount** (its share, %) and a **Phase** (degrees); type a number or drag. The shares always add up to 100%. Click a level on the upper graph, or use **Add level**, to add it (up to 10); **×** removes one, except the last.
 4. Change the potential: the same levels and amounts are kept and time returns to 0 fs. If a level no longer exists, it is removed and a note says so. Tick **Keep Ψ when the potential changes** to keep the wavefunction itself instead.
 
-If the solver cannot load (for example offline on a first visit), a box says so and offers **Retry**; the saved opening levels can still be explored. If you change the potential then, its levels are hidden (the panel says "No levels for these settings yet"), because the old ones belong to another potential.
+**The Moving particle tab** (<http://localhost:5173/#/physics/quantum_mechanics/wavefunctions/moving>):
+
+1. It opens paused at 0 fs: a 6 eV barrier and a 5 eV packet on its left, heading right. Press **Play**: the packet hits the barrier, part of it goes through, and large numbers on the lower graph show the chances on each side. After about 6 seconds it has left the graph, the run stops by itself, and the numbers read **Reflected** and **Transmitted** (about 72% and 28%). **Restart** gets it ready again.
+2. Before playing you can drag the hump to move the packet, the arrow's tip to aim it and set its speed, and the dashed **Particle energy** line on the upper graph. The handles disappear once time has passed. The panel has the same settings as numbers.
+3. **Surroundings** offers empty space, a barrier, a step, a well, two barriers, or **Draw your own** (no walls: the drawing goes on at its end heights).
+4. **Add second packet** puts one on the other side, heading toward the first; its **Share** and **Phase** change the fringes where they meet. **Remove** takes it away.
+5. The first second or so after opening the tab, the packet cannot be moved yet: the solver is still loading. Changing a heavier particle's mass takes about half a second to solve.
+
+If the solver cannot load (for example offline on a first visit), a box says so and offers **Retry**; the saved opening levels can still be explored (on the Moving particle tab, the opening run still plays). If you change the potential then, its levels are hidden (the panel says "No levels for these settings yet"), because the old ones belong to another potential.
 
 On a phone the graphs come first, then the play bar, then the settings; the page scrolls.
 

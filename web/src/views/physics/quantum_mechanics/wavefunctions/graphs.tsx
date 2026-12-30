@@ -121,6 +121,14 @@ export interface EnergyGraphProps {
   onStroke: (x: number, v: number, phase: 'start' | 'move' | 'end') => void
   /** A superposition (Superposition tab, or after a measurement): its levels light up by share. */
   mix?: MixMarks | null
+  /** What to say when there are no levels (default "No bound states"; empty: nothing). */
+  emptyText?: string
+  /** For the Moving particle tab: its own title, legend and description, and more to draw. */
+  title?: string
+  legendItems?: LegendItem[]
+  description?: string
+  extraDraw?: (ctx: CanvasRenderingContext2D, f: Frame) => void
+  extraOverlay?: (f: Frame) => ReactNode
 }
 
 export function EnergyGraph(props: EnergyGraphProps) {
@@ -156,6 +164,7 @@ export function EnergyGraph(props: EnergyGraphProps) {
     // The potential: a solid, neutral light line.
     const { xs, vs } = sampleShape(shape, range, Math.max(200, Math.round(w)))
     curve(ctx, f, xs, vs, { color: p.text, width: 1.75 }, true)
+    props.extraDraw?.(ctx, f)
     if (drawing && document.activeElement === ctx.canvas) {
       // The column the arrow keys shape.
       const x = columnX(drawing.cursor)
@@ -164,7 +173,7 @@ export function EnergyGraph(props: EnergyGraphProps) {
     if (pointer !== null) pointerLine(ctx, f, pointer, p.text)
   }
 
-  const legend: LegendItem[] = [
+  const legend: LegendItem[] = props.legendItems ?? [
     { label: shape.radial ? 'Potential V(r)' : 'Potential V(x)', color: '--text', width: 1.75 },
     { label: 'Energy levels', color: '--control', width: 1 },
     ...(mix
@@ -177,21 +186,22 @@ export function EnergyGraph(props: EnergyGraphProps) {
           { label: 'Classically forbidden', color: '--muted', area: true } as LegendItem,
         ]),
   ]
-  if (shape.walls && !shape.radial) legend.push({ label: 'Beyond the wall', color: '--line', hatched: true })
+  if (!props.legendItems && shape.walls && !shape.radial) legend.push({ label: 'Beyond the wall', color: '--line', hatched: true })
 
   const readout = pointer !== null && pointer >= shape.region[0] && pointer <= shape.region[1] ? `V = ${signed(vAt(shape, pointer), 2)} eV` : null
   const drawingHere = drawing !== null
 
   return (
-    <section className="wf-graph wf-graph--energy" aria-label="Potential and energy levels">
+    <section className="wf-graph wf-graph--energy" aria-label={props.title ?? 'Potential and energy levels'}>
       <header className="wf-graph__head">
-        <h2 className="wf-graph__title">Potential and energy levels</h2>
+        <h2 className="wf-graph__title">{props.title ?? 'Potential and energy levels'}</h2>
         <Legend items={legend} label="Lines in the energy graph" />
       </header>
       <PlotCanvas
         className={drawingHere ? `wf-plot--draw wf-plot--${drawing.tool}` : undefined}
-        label={drawingHere ? 'Drawing area: drag to draw the potential' : 'Potential and energy levels'}
+        label={drawingHere ? 'Drawing area: drag to draw the potential' : (props.title ?? 'Potential and energy levels')}
         description={
+          props.description ??
           (n > 0
             ? mix
               ? `${n} bound level${n === 1 ? '' : 's'}. In the mix: ${Array.from({ length: n }, (_, i) => i)
@@ -199,7 +209,7 @@ export function EnergyGraph(props: EnergyGraphProps) {
                   .map(levelName)
                   .join(', ')}. Average energy ${signed(mix.mean, 3)} eV. `
               : `${n} bound level${n === 1 ? '' : 's'}. Selected: ${levelName(level)} at ${signed(E[level] ?? 0, 3)} eV. `
-            : 'No bound states. ') +
+            : `${props.emptyText ?? 'No bound states'}. `) +
           (drawingHere
             ? 'Left and right arrows move along the drawing, up and down arrows raise and lower it there. Page up and page down choose a level.'
             : mix
@@ -275,7 +285,8 @@ export function EnergyGraph(props: EnergyGraphProps) {
                   onStep={props.onHandleStep}
                 />
               ))}
-              {n === 0 && !stale && !drawingHere && <p className="wf-graph__empty">No bound states</p>}
+              {props.extraOverlay?.(f)}
+              {n === 0 && !stale && !drawingHere && props.emptyText !== '' && <p className="wf-graph__empty">{props.emptyText ?? 'No bound states'}</p>}
               {drawingHere && drawing.empty && <p className="wf-graph__hint">Drag to draw</p>}
               {readout && <Readout f={f} x={pointer!} text={readout} />}
             </>
@@ -514,6 +525,11 @@ export interface WaveGraphProps {
   onRegion?: (r: [number, number] | null, phase: 'move' | 'end') => void
   /** Measurement results (density graph only): bars on the same scale as |Ψ|². */
   bars?: Bars | null
+  /** For the Moving particle tab: more to draw, under the curves and over the graph. */
+  extraDraw?: (ctx: CanvasRenderingContext2D, f: Frame) => void
+  extraOverlay?: (f: Frame) => ReactNode
+  /** Said to screen readers along with the graph (the chances, for example). */
+  extraDescription?: string
 }
 
 /** Measurement results as bars: `heights` per nm, in equal bins from `lo`. */
@@ -544,6 +560,7 @@ export function WaveGraph(props: WaveGraphProps) {
     if (!p) return
     const f = frameFor(w, h)
     walls(ctx, f, shape, p)
+    props.extraDraw?.(ctx, f)
     // On a phone the graph's own title already names it, so the axis gives the symbol and unit.
     const yShort = density ? (radial ? '|u|² (1/nm)' : '|Ψ|² (1/nm)') : radial ? 'u (1/√nm)' : 'Ψ (1/√nm)'
     axes(ctx, f, p, { y: f.width < NARROW ? yShort : yTitle, yShort, x: props.xAxis ? props.xTitle : undefined, xNumbers: props.xAxis }, !density)
@@ -625,7 +642,7 @@ export function WaveGraph(props: WaveGraphProps) {
       <PlotCanvas
         className={canChoose ? 'wf-plot--region' : undefined}
         label={title}
-        description={canChoose ? 'Drag across the graph to choose a region and see the probability of finding the particle there.' : undefined}
+        description={[props.extraDescription, canChoose ? 'Drag across the graph to choose a region and see the probability of finding the particle there.' : undefined].filter(Boolean).join(' ') || undefined}
         draw={draw}
         onDown={({ px, width, height }) => {
           if (!canChoose) return false
@@ -655,6 +672,7 @@ export function WaveGraph(props: WaveGraphProps) {
           const f = frameFor(w, h)
           return (
             <>
+              {props.extraOverlay?.(f)}
               {canChoose && region && <RegionEdges f={f} region={region} onRegion={props.onRegion!} />}
               {readout && <Readout f={f} x={pointer!} text={readout} />}
             </>
