@@ -150,6 +150,37 @@ export function handlesFor(s: Settings, shape: Shape, axis: [number, number]): H
     case 'hydrogen':
       // Nothing to change: hydrogen's levels come from their formulas.
       return []
+    // The Moving particle tab's surroundings (0 eV is the travel level).
+    case 'barrier': {
+      const h = n('height')
+      const w = n('width')
+      return [
+        { id: 'height', x: 0, y: h, axis: 'y', value: (_x, y) => y },
+        { id: 'width', x: w / 2, y: h / 2, axis: 'x', value: (x) => 2 * Math.abs(x) },
+      ]
+    }
+    case 'open-well': {
+      const d = n('depth')
+      const w = n('width')
+      return [
+        { id: 'depth', x: 0, y: -d, axis: 'y', value: (_x, y) => -y },
+        { id: 'width', x: w / 2, y: -d / 2, axis: 'x', value: (x) => 2 * Math.abs(x) },
+      ]
+    }
+    case 'step': {
+      const h = n('height')
+      return [{ id: 'height', x: 0.5 * shape.view[1], y: h, axis: 'y', value: (_x, y) => y }]
+    }
+    case 'two-barriers': {
+      const h = n('height')
+      const w = n('width')
+      const g = n('gap')
+      return [
+        { id: 'height', x: -g / 2 - w / 2, y: h, axis: 'y', value: (_x, y) => y },
+        { id: 'width', x: g / 2 + w, y: h / 2, axis: 'x', value: (x) => x - g / 2 },
+        { id: 'gap', x: g / 2, y: h / 4, axis: 'x', value: (x) => 2 * Math.max(0, x) },
+      ]
+    }
     default:
       return []
   }

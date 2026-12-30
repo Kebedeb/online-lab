@@ -52,32 +52,52 @@ export function MixPanel(props: {
         </p>
       )}
       {rows && (
-        <ul className="wf-terms" aria-label="Levels in the mix">
-          {terms.map((t, i) => (
-            <li key={t.level} className="wf-term">
-              <div className="wf-term__head">
-                <span className="wf-term__name">{levelName(t.level)}</span>
-                <span className="reading wf-term__energy">{t.level < energies.length ? `${signed(energies[t.level], 3)} eV` : ''}</span>
-                <button
-                  type="button"
-                  className="button wf-small-button wf-term__remove"
-                  aria-label={`Remove ${levelName(t.level)}`}
-                  disabled={terms.length <= 1}
-                  onClick={() => props.onRemove(t.level)}
-                >
-                  ×
-                </button>
-              </div>
-              <TermControl
-                spec={AMOUNT}
-                name={`Amount of ${levelName(t.level)}`}
-                value={100 * t.share}
-                onChange={(v) => props.onShare(i, v / 100)}
-              />
-              <TermControl spec={PHASE} name={`Phase of ${levelName(t.level)}`} value={t.phase} onChange={(v) => props.onPhase(i, v)} />
-            </li>
-          ))}
-        </ul>
+        <div className="wf-terms-block">
+          <div className="wf-terms__head" aria-hidden="true">
+            <span>Level</span>
+            <span>Amount</span>
+            <span />
+            <span>Phase</span>
+          </div>
+          <ul className="wf-terms" aria-label="Levels in the mix">
+            {terms.map((t, i) => {
+              const energy = t.level < energies.length ? `${signed(energies[t.level], 3)} eV` : ''
+              const name = levelName(t.level)
+              return (
+                // One compact line per level, so that five levels and the values fit together.
+                <li key={t.level} className="wf-term">
+                  <span className="wf-term__name" title={energy}>
+                    {name}
+                    <span className="visually-hidden">, {energy}</span>
+                  </span>
+                  <input
+                    className="wf-slider"
+                    type="range"
+                    min={AMOUNT.min}
+                    max={AMOUNT.max}
+                    step={AMOUNT.step}
+                    value={100 * t.share}
+                    aria-label={`Amount of ${name}`}
+                    aria-valuetext={`${(100 * t.share).toFixed(1)}%`}
+                    style={{ ['--fill' as string]: `${100 * t.share}%` }}
+                    onChange={(e) => props.onShare(i, Number(e.target.value) / 100)}
+                  />
+                  <NumberField spec={AMOUNT} value={100 * t.share} onChange={(v) => props.onShare(i, v / 100)} name={`Amount of ${name}, typed`} />
+                  <NumberField spec={PHASE} value={t.phase} onChange={(v) => props.onPhase(i, v)} name={`Phase of ${name}`} />
+                  <button
+                    type="button"
+                    className="button wf-small-button wf-term__remove"
+                    aria-label={`Remove ${name}`}
+                    disabled={terms.length <= 1}
+                    onClick={() => props.onRemove(t.level)}
+                  >
+                    ×
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
       )}
       {rows && terms.length < MOST_TERMS && missing.length > 0 && (
         <label className="wf-field wf-add">
@@ -100,29 +120,5 @@ export function MixPanel(props: {
       )}
       {rows && terms.length >= MOST_TERMS && <p className="wf-note">At most {MOST_TERMS} levels</p>}
     </>
-  )
-}
-
-/** A slider and a typed number for the same value. */
-function TermControl({ spec, name, value, onChange }: { spec: SettingSpec; name: string; value: number; onChange: (v: number) => void }) {
-  return (
-    <div className="wf-term__control">
-      <span className="wf-term__label" aria-hidden="true">
-        {spec.label}
-      </span>
-      <input
-        className="wf-slider"
-        type="range"
-        min={spec.min}
-        max={spec.max}
-        step={spec.step}
-        value={value}
-        aria-label={name}
-        aria-valuetext={`${value.toFixed(spec.integer ? 0 : 1)}${spec.unit === '%' ? '%' : ' degrees'}`}
-        style={{ ['--fill' as string]: `${(100 * (value - spec.min)) / (spec.max - spec.min)}%` }}
-        onChange={(e) => onChange(Number(e.target.value))}
-      />
-      <NumberField spec={spec} value={value} onChange={onChange} name={`${name}, typed`} />
-    </div>
   )
 }

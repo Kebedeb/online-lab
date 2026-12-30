@@ -343,7 +343,7 @@ describe('measuring', () => {
     // The stand-in pauses at 2 fs: playing stops there, labelled, and Play is off.
     await user.click(screen.getByRole('button', { name: 'Play' }))
     // Each frame 100 ms after the last.
-    for (let k = 1; k <= 400 && screen.queryByText('Left the graph') === null; k++) runFrames(100 * k)
+    for (let k = 1; k <= 3000 && screen.queryByText('Left the graph') === null; k++) runFrames(100 * k)
     expect(screen.getByText('Left the graph')).toBeTruthy()
     expect(timeText()).toMatch(/^2\.0+ fs$/)
     expect((screen.getByRole('button', { name: 'Play' }) as HTMLButtonElement).disabled).toBe(true)

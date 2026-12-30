@@ -26,7 +26,7 @@ CASES = [
 
 
 def test_every_kind_is_covered():
-    kinds = {c["kind"] for c in CASES} | {"barrier", "step", "two-barriers", "empty"}
+    kinds = {c["kind"] for c in CASES} | {"barrier", "step", "two-barriers", "empty", "open-well"}  # the open kinds: tests/test_moving.py
     assert kinds == set(KINDS)
 
 

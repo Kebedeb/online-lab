@@ -125,6 +125,10 @@ Each quantity has one color and one line style everywhere in the lab: curve, leg
 | Average energy ⟨E⟩ | `--text` | dashed 8/6, 1 px, no glow; label "⟨E⟩" at the left end |
 | Measurements | `--text` at 0.2 opacity | filled bars behind \|Ψ\|², on its scale; legend "Measurements (N)" |
 
+| Particle energy (Moving particle) | `--q1` amber | dashed 8/6, 1.5 px, no glow, across the whole graph; its handle has an amber outline |
+| Packet arrow (Moving particle, at 0 fs only) | `--text` | solid 1.5 px with an open arrowhead, at half the hump's height; its length follows the speed; round handle at the tip, square amber-outlined handle on the hump |
+| Chances (Moving particle) | `--muted`, the largest (≥ 50%) in `--text` | `--font-mono` numbers at `--text-xl` (`--text-lg` in Both, `--text-md` on a phone), weight 500, tabular, as on the Stern–Gerlach bench; the side's name beside them in `--text-sm` `--muted`; at the top of the density graph, which keeps room above the highest point the run reaches |
+
 - The glow follows the line's own dashes and dots, so dashed and dotted lines stay distinct.
 - The phase has a round color key with 0°, 90°, 180° and 270° marked. Colors run counterclockwise from 0° at the right: cyan, amber (90°), coral (180°), violet (270°).
 - Labels and handles are HTML over the canvas, in `--font-mono` for numbers. On a phone, level labels sit in the right margin and combined labels are shortened ("E₁–₈").

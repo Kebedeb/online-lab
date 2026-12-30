@@ -419,3 +419,165 @@ def keep_wide(settings, visible, x, re, im):
     c, u = project(sol, f, norm)
     st = State(c, u, [])
     return _answer(sol, st, open_ends, (time.perf_counter() - t) * 1000)
+
+
+# ------------------------------------------------------------ moving packets
+#
+# The Moving particle tab: packets travelling through open surroundings
+# (empty space, a barrier, a step, a well, two barriers, a drawing with no
+# walls). The levels are those of the region make_potential gives open
+# surroundings: three times the visible graph, the hidden thirds on each side
+# giving the packet room to leave the graph. The page computes the packets'
+# amounts and runs time itself (src/moving.ts); the functions here do the same
+# for the tests.
+
+#: Half-width of the visible graph (nm): it shows -6 to 6 nm.
+MOVING_VIEW = 6.0
+#: Box states for the accurate and the quick solve (quick: while dragging).
+MOVING_STATES = 500
+MOVING_QUICK = 250
+#: Grid points per box state.
+MOVING_GRID = 3
+#: The highest packet energy and the narrowest packet the page offers.
+MOVING_ENERGY_MAX = 10.0
+MOVING_WIDTH_MIN = 0.3
+#: Levels are kept up to the kinetic energy of the wavenumber k0 + CUT_SPREAD
+#: sigma_k of the fastest, narrowest packet (sigma_k = 1 / (2 width)).
+CUT_SPREAD = 6.0
+#: The run ends when less than this share is left on the graph.
+ON_GRAPH_END = 0.005
+#: A part has left the graph once more than this share lies outside it.
+LEFT_GRAPH = 1e-4
+#: The fastest part of a packet that matters: wavenumber k0 + SPEED_SPREAD sigma_k.
+SPEED_SPREAD = 4.0
+
+
+#: At most this many box states: heavier particles need more, but 707 already
+#: meets the accuracy tests up to 10 electron masses, and more would make the
+#: solve too slow in the browser (1.1 s at 866 states).
+MOVING_MOST = 707
+
+
+def moving_states(mass, quality="accurate"):
+    """Box states for the moving tab. Heavier particles have shorter waves at
+    the same energy, so they need more states (as the square root of the
+    mass, up to MOVING_MOST; the quick solve half as many)."""
+    most = MOVING_MOST if quality != "quick" else MOVING_MOST // 2
+    base = MOVING_QUICK if quality == "quick" else MOVING_STATES
+    return int(min(most, round(base * np.sqrt(max(1.0, mass)))))
+
+
+def moving_cut(mass):
+    """The highest level energy a packet on the page can use (eV)."""
+    k = np.sqrt(MOVING_ENERGY_MAX * mass / HBAR2_2M) + CUT_SPREAD / (2 * MOVING_WIDTH_MIN)
+    return HBAR2_2M * k * k / mass
+
+
+def solve_moving(settings, quality="accurate", n_states=None, room=None):
+    """The levels for the moving tab, and which of them a packet can use.
+    `room` (hidden room on each side, as a share of the view's width) and
+    `n_states` are for the tests: a region twice as wide, more states."""
+    import potentials
+
+    s = {**settings, "view": MOVING_VIEW}
+    if room is None:
+        pot = make_potential(s)
+    else:
+        saved = potentials.ROOM
+        potentials.ROOM = room
+        try:
+            pot = make_potential(s)
+        finally:
+            potentials.ROOM = saved
+    mass = particle_mass(settings)
+    n = n_states or moving_states(mass, quality)
+    sol = _solve(pot, mass, n, grid_per_state=MOVING_GRID)
+    return sol, sol.energies <= moving_cut(mass)
+
+
+def group_speed(kinetic, mass):
+    """hbar k / m for a wave of this kinetic energy (eV), in nm/fs."""
+    k = np.sqrt(max(kinetic, 0.0) * mass / HBAR2_2M)
+    return 2 * HBAR2_2M * k / (HBAR * mass)
+
+
+def fastest(packets, mass):
+    """The speed of the fastest part that matters, over the packets
+    (each a dict with kinetic energy and width)."""
+    out = 0.0
+    for p in packets:
+        k = np.sqrt(max(p["kinetic"], 0.0) * mass / HBAR2_2M) + SPEED_SPREAD / (2 * p["width"])
+        out = max(out, 2 * HBAR2_2M * k / (HBAR * mass))
+    return out
+
+
+#: A drawing "changes height" where neighbouring samples differ by more than this (eV).
+FLAT = 1e-9
+
+
+def changes(potential):
+    """The first and last positions where the potential changes height on the
+    graph (for a drawing: slopes as well as jumps), or None if it is flat."""
+    va, vb = potential.view
+    x = np.linspace(va, vb, 24001)
+    v = potential.V(x)
+    moving = np.nonzero(np.abs(np.diff(v)) > FLAT)[0]
+    if moving.size == 0:
+        return None
+    return float(x[moving[0]]), float(x[moving[-1] + 1])
+
+
+def sides(potential):
+    """Where the chances on the graph are split (nm), and their names."""
+    kind = potential.kind
+    if kind == "drawn":
+        span = changes(potential)
+        j = [] if span is None else list(span)
+    else:
+        j = sorted(potential.jumps)
+    if kind == "empty" or not j:
+        return [], []
+    if kind == "step" or j[0] == j[-1]:
+        return [j[0]], ["Left", "Right"]
+    return [j[0], j[-1]], ["Left", "Between" if kind == "two-barriers" else "Inside", "Right"]
+
+
+def chances(x, p, cuts):
+    """The probability on each side of the cuts (sums to 1)."""
+    cum = _cumulative(x, p)
+    at = [0.0, *[float(np.interp(c, x, cum)) for c in cuts], 1.0]
+    return [at[i + 1] - at[i] for i in range(len(at) - 1)]
+
+
+def run_moving(sol, c, packets, steps=400, t_max=500.0):
+    """Runs a state until the page would pause it: when less than
+    ON_GRAPH_END is left on the graph ("left"), or, at the latest, just
+    before anything reflected from the hidden region's ends could come back
+    onto the graph ("return"). Returns (time, reason, density at that time).
+
+    The second rule: a part that leaves the graph at time t_out, moving at
+    most at `fastest` speed, reaches the hidden end (margin m away) and
+    comes back no sooner than t_out + 2 m / fastest."""
+    a, b = sol.region
+    va, vb = sol.potential.view
+    margin = min(va - a, b - vb)
+    v = fastest(packets, sol.mass)
+    first = packets[0]
+    dt = (vb - va) / max(group_speed(first["kinetic"], sol.mass), 1e-6) / steps
+    x = sol.x[sol.i0 : sol.i1]
+    inside = (x >= va) & (x <= vb)
+    t, t_out = 0.0, None
+    while True:
+        p = np.abs(psi_at(sol, c, t)[sol.i0 : sol.i1]) ** 2
+        total = np.trapezoid(p, x)
+        on = np.trapezoid(np.where(inside, p, 0.0), x) / total
+        if t_out is None and 1 - on > LEFT_GRAPH:
+            t_out = max(0.0, t - dt)
+        back = t_out + 2 * margin / v if t_out is not None else np.inf
+        if t > 0 and on < ON_GRAPH_END:
+            return t, "left", p
+        if t + dt >= back or t + dt > t_max:
+            t = min(back, t_max)
+            p = np.abs(psi_at(sol, c, t)[sol.i0 : sol.i1]) ** 2
+            return t, "return", p
+        t += dt

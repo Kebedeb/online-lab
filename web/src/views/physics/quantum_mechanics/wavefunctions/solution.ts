@@ -114,6 +114,17 @@ export function fromSolver(key: string, r: SolveAnswer, most = Infinity): Soluti
   }
 }
 
+/**
+ * True for wells that always hold at least one bound level (in one
+ * dimension, any well whose surroundings are level on both sides does).
+ * When the solver lists none, that level lies too close to the rim to resolve,
+ * so "No bound states" would be wrong.
+ */
+export function alwaysBound(s: Settings): boolean {
+  if (s.kind === 'several') return Number(s.field ?? 0) === 0
+  return ['finite', 'stepped', 'double', 'poschl-teller'].includes(String(s.kind))
+}
+
 /** Settings for hydrogen on the page: nothing can change (the region reaches past n = 6). */
 export const HYDROGEN_SETTINGS: Settings = { kind: 'hydrogen', l: 0, radius: hydrogen.LARGEST, mass: 1 }
 
@@ -360,4 +371,105 @@ export function rateLabel(fsPerSecond: number): string {
 export function timeLabel(t: number, fsPerSecond: number): string {
   const decimals = Math.max(1, Math.min(4, Math.ceil(-Math.log10(fsPerSecond / 10))))
   return `${t.toFixed(decimals)} fs`
+}
+
+// ---------------------------------------------------------------- the Moving particle tab
+
+/** What api.solve_moving returns: levels with their box-state amounts (row = level). */
+export interface MovingAnswer {
+  n_states: number
+  x: NDArray
+  V: NDArray
+  energies: NDArray
+  psi: NDArray
+  vectors: NDArray
+  region: number[]
+  view: number[]
+  ms: number
+}
+
+/** A Moving particle solve: the levels, and what is needed to make packets from them. */
+export interface MovingSolution extends Solution {
+  /** Box-state amounts, row n for level n (null for the saved opening, which has its packet's amounts instead). */
+  vectors: Float64Array | null
+  nStates: number
+  mass: number
+  quality: 'quick' | 'accurate'
+  /** The saved opening's packet amounts (only for the saved opening). */
+  saved: { cRe: Float64Array; cIm: Float64Array } | null
+  /** How long the solve took in Python (ms; 0 for the saved opening). */
+  ms: number
+}
+
+export function fromMoving(key: string, r: MovingAnswer, mass: number, quality: 'quick' | 'accurate'): MovingSolution {
+  const x = r.x.data as Float64Array
+  const energies = r.energies.data as Float64Array
+  return {
+    key,
+    x,
+    V: r.V.data as Float64Array,
+    energies,
+    psi: r.psi.data as Float64Array,
+    points: x.length,
+    bound: energies.length,
+    region: [r.region[0], r.region[1]],
+    view: [r.view[0], r.view[1]],
+    dx: x[1] - x[0],
+    complete: true,
+    vectors: r.vectors.data as Float64Array,
+    nStates: r.n_states,
+    mass,
+    quality,
+    saved: null,
+    ms: r.ms,
+  }
+}
+
+interface SavedMoving {
+  settings: Settings
+  n_states: number
+  region: number[]
+  view: number[]
+  x0: number
+  dx: number
+  points: number
+  energies: number[]
+  c_re: number[]
+  c_im: number[]
+  scale: number[]
+  /** Base64 of little-endian 16-bit numbers, level after level, each times scale/32767. */
+  psi: string
+}
+
+/** The Moving particle tab's saved opening (src/moving-opening.json). */
+export function fromSavedMoving(saved: SavedMoving, V: (x: number) => number): MovingSolution {
+  const points = saved.points
+  const x = Float64Array.from({ length: points }, (_, i) => saved.x0 + i * saved.dx)
+  const bytes = Uint8Array.from(atob(saved.psi), (ch) => ch.charCodeAt(0))
+  const q = new DataView(bytes.buffer)
+  const K = saved.energies.length
+  const psi = new Float64Array(K * points)
+  for (let n = 0; n < K; n++) {
+    const s = saved.scale[n] / 32767
+    for (let i = 0; i < points; i++) psi[n * points + i] = q.getInt16(2 * (n * points + i), true) * s
+  }
+  return {
+    key: settingsKey(saved.settings),
+    x,
+    V: Float64Array.from(x, V),
+    energies: Float64Array.from(saved.energies),
+    psi,
+    points,
+    bound: K,
+    region: [saved.region[0], saved.region[1]],
+    view: [saved.view[0], saved.view[1]],
+    dx: saved.dx,
+    complete: true,
+    vectors: null,
+    nStates: saved.n_states,
+    mass: Number(saved.settings.mass),
+    quality: 'accurate',
+    saved: { cRe: Float64Array.from(saved.c_re), cIm: Float64Array.from(saved.c_im) },
+    ms: 0,
+  }
 }

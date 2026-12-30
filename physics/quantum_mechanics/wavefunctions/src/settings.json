@@ -79,5 +79,46 @@
         { "id": "radius", "label": "Largest distance", "unit": "nm", "min": 1, "max": 20, "default": 3, "step": 0.1 }
       ]
     }
-  ]
+  ],
+  "moving": {
+    "about": "The Moving particle tab: its surroundings (0 eV is the level the particle travels at) and the particle. tests/test_moving.py checks these against potentials.py and states.py.",
+    "kinds": [
+      { "kind": "empty", "name": "Empty space", "settings": [] },
+      {
+        "kind": "barrier",
+        "name": "Barrier",
+        "settings": [
+          { "id": "height", "label": "Height", "unit": "eV", "min": 0.5, "max": 15, "default": 6, "step": 0.1 },
+          { "id": "width", "label": "Width", "unit": "nm", "min": 0.1, "max": 2, "default": 0.2, "step": 0.01 }
+        ]
+      },
+      {
+        "kind": "step",
+        "name": "Step",
+        "settings": [{ "id": "height", "label": "Height", "unit": "eV", "min": -10, "max": 15, "default": 3, "step": 0.1 }]
+      },
+      {
+        "kind": "open-well",
+        "name": "Well",
+        "settings": [
+          { "id": "depth", "label": "Depth", "unit": "eV", "min": 0.5, "max": 15, "default": 5, "step": 0.1 },
+          { "id": "width", "label": "Width", "unit": "nm", "min": 0.1, "max": 3, "default": 1, "step": 0.01 }
+        ]
+      },
+      {
+        "kind": "two-barriers",
+        "name": "Two barriers",
+        "settings": [
+          { "id": "height", "label": "Height", "unit": "eV", "min": 0.5, "max": 15, "default": 6, "step": 0.1 },
+          { "id": "width", "label": "Width of each", "unit": "nm", "min": 0.1, "max": 1, "default": 0.2, "step": 0.01 },
+          { "id": "gap", "label": "Gap", "unit": "nm", "min": 0.2, "max": 3, "default": 1, "step": 0.01 }
+        ]
+      }
+    ],
+    "particle": [
+      { "id": "x", "label": "Position", "unit": "nm", "min": -6, "max": 6, "default": -3.5, "step": 0.01 },
+      { "id": "width", "label": "Width", "unit": "nm", "min": 0.3, "max": 1.5, "default": 0.6, "step": 0.01 },
+      { "id": "energy", "label": "Energy", "unit": "eV", "min": 0.5, "max": 10, "default": 5, "step": 0.01 }
+    ]
+  }
 }

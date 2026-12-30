@@ -50,8 +50,10 @@ describe('levels listed on the page', () => {
         for (const depth of [0.5, 5, 20, 50])
           for (const mass of [0.1, 1, 5]) {
             const s = { ...defaultSettings('finite', mass), width, depth }
-            // (A very shallow, narrow, light well's one level can lie closer to the
-            // rim than the solver guarantees, 0.015 eV: then there is none to list.)
+            // (A very shallow, narrow, light well still has one level, but it can lie
+            // closer to the rim than the solver resolves, 0.015 eV: 0.2 nm, 0.5 eV,
+            // 0.1 mₑ has it 0.0064 eV below. Then none is listed, and the page says
+            // "The only level is too close to the rim to show".)
             // Wells with more levels than the box states can hold (the page then says
             // "Some levels close to the rim are not shown") are compared on their lowest 30.
             const { shown, bound } = await listed(s, quality)
