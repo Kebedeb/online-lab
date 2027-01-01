@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import reference from '@physics/quantum_mechanics/wavefunctions/tests/reference.json'
-import { PythonError, PythonRunner, pythonFiles } from '../../runners/python'
-import type { NDArray } from '../../runners/python'
-import { nodeRunnerOptions } from '../../runners/python/testing'
+import { PythonError, PythonRunner, pythonFiles } from '../../../../runners/python'
+import type { NDArray } from '../../../../runners/python'
+import { nodeRunnerOptions } from '../../../../runners/python/testing'
 
 /*
  * The wavefunction solver, run through Pyodide (the same engine and NumPy

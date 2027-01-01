@@ -1,6 +1,7 @@
 """The finite well's energies from ordinary Python, kept in reference.json.
 
-The website's Vitest test (web/src/views/test/wavefunctions/pyodide.test.ts)
+The website's Vitest test (web/src/views/physics/quantum_mechanics/wavefunctions/
+solver.node.test.ts)
 solves the same well through Pyodide and must get the same numbers. Both use
 NumPy 2.4.6. To rewrite the file after a deliberate change to the solver:
 

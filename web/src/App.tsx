@@ -6,7 +6,6 @@ import { SITE_NAME } from './site'
 import { simulations } from './simulations'
 import { simulationPath } from './simulations/schema'
 import { SimulationPage } from './simulations/SimulationPage'
-import { isTestPath, TestPage, testPageTitle } from './test-pages/TestPage'
 
 // A simulation's page owns the addresses one segment below it (its tabs).
 setPartOwners((path) => simulations.some((s) => simulationPath(s) === path))
@@ -17,7 +16,6 @@ const CreditsPage = lazy(() => import('./credits/CreditsPage'))
 function titleFor(route: Route): string {
   if (route.kind === 'home') return SITE_NAME
   if (route.path === 'credits') return `Credits – ${SITE_NAME}`
-  if (isTestPath(route.path)) return `${testPageTitle(route.path)} – ${SITE_NAME}`
   const page = splitPart(route.path).page
   const sim = simulations.find((s) => simulationPath(s) === page)
   return `${sim ? sim.name : 'Page not found'} – ${SITE_NAME}`
@@ -58,7 +56,6 @@ export default function App() {
       </Suspense>
     )
   }
-  if (route.kind === 'page' && isTestPath(route.path)) return <TestPage key={key} path={route.path} />
   if (route.kind === 'page') {
     return (
       <SimulationPage

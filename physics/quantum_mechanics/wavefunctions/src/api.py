@@ -86,10 +86,6 @@ def solve(settings):
     }
 
 
-def _c(c_re, c_im):
-    return np.asarray(c_re, dtype=float) + 1j * np.asarray(c_im, dtype=float)
-
-
 def _state(st):
     return {
         "c_re": st.c.real.copy(),
@@ -102,40 +98,6 @@ def _state(st):
 
 def mix(solve_id, levels, amounts, phases=None):
     return _state(states.mix(_get(solve_id), levels, amounts, phases))
-
-
-def packet(solve_id, p):
-    return _state(states.packet(_get(solve_id), p))
-
-
-def two_packets(solve_id, p1, p2):
-    return _state(states.two_packets(_get(solve_id), p1, p2))
-
-
-def carry(old_id, c_re, c_im, t, new_id):
-    return _state(states.carry(_get(old_id), _c(c_re, c_im), float(t), _get(new_id)))
-
-
-def collapse(solve_id, x):
-    return _state(states.collapse(_get(solve_id), float(x)))
-
-
-def averages(solve_id, c_re, c_im, t, region=None):
-    """Average position and energy at time t, and the chance of being in
-    `region` ([x1, x2]) if given."""
-    sol = _get(solve_id)
-    c = _c(c_re, c_im)
-    out = {
-        "position": states.average_position(sol, c, float(t)),
-        "energy": states.average_energy(sol, c),
-    }
-    if region is not None:
-        out["region"] = states.probability_between(sol, c, float(t), region[0], region[1])
-    return out
-
-
-def measure(solve_id, c_re, c_im, t, count, seed):
-    return states.measure(_get(solve_id), _c(c_re, c_im), float(t), count, seed)
 
 
 def collapse_wide(settings, visible, x0, width=None):
