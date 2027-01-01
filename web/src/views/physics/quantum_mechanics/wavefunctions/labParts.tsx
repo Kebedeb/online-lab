@@ -241,8 +241,11 @@ export function DrawTools(props: {
   )
 }
 
-/** Silent while loading except for one small line; speaks only on failure, in plain words. */
-export function SolverStatus({ status, error, onRetry }: { status: string; error: string | null; onRetry: () => void }) {
+/**
+ * Silent while loading except for one small line (with the amount downloaded
+ * while downloading, e.g. "4.1 of 16.4 MB"); speaks only on failure, in plain words.
+ */
+export function SolverStatus({ status, error, onRetry, downloaded = '' }: { status: string; error: string | null; onRetry: () => void; downloaded?: string }) {
   if (status === 'failed')
     return (
       <div className="wf-status wf-status--failed" role="alert">
@@ -261,7 +264,7 @@ export function SolverStatus({ status, error, onRetry }: { status: string; error
   if (status === 'loading')
     return (
       <p className="wf-status wf-muted" aria-live="polite">
-        Loading the solver
+        Loading the solver{downloaded ? `: ${downloaded}` : ''}
       </p>
     )
   return null

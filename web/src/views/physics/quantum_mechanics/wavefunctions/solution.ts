@@ -3,16 +3,12 @@
  * solver, and the small calculations the page does with them. No drawing here.
  */
 import type { NDArray } from '../../../../runners/python'
-import { HBAR } from '@physics/quantum_mechanics/wavefunctions/src/animate'
 import { HIGH as DRAW_HIGH, LOW as DRAW_LOW } from '@physics/quantum_mechanics/wavefunctions/src/drawing'
 import * as hydrogen from '@physics/quantum_mechanics/wavefunctions/src/hydrogen'
 import { COULOMB, HBAR2_2M, type Settings, type Shape } from '@physics/quantum_mechanics/wavefunctions/src/potentials'
 
 /** Hydrogen's lowest energy for one electron mass is -RYDBERG (eV): (e^2/4 pi eps0)^2 / (4 hbar^2/2m). */
 const RYDBERG = COULOMB ** 2 / (4 * HBAR2_2M)
-
-/** Planck's constant h = 2 pi hbar, in eV fs. */
-export const PLANCK = 2 * Math.PI * HBAR
 
 /** One solve, with only its bound levels. */
 export interface Solution {
@@ -352,16 +348,6 @@ export function averagePosition(sol: Solution, n: number): number {
   return den > 0 ? num / den : 0
 }
 
-/**
- * How fast time runs: the selected level turns once in h / |E|. At normal
- * speed that takes about 4 seconds on screen. Returns femtoseconds of the
- * particle's time per second on screen.
- */
-export function femtosecondsPerSecond(energy: number, speed = 1): number {
-  const period = PLANCK / Math.max(Math.abs(energy), 1e-3)
-  return (period / 4) * speed
-}
-
 /** "1 s = 0.11 fs": two significant digits (four from 100 fs). */
 export function rateLabel(fsPerSecond: number): string {
   return `1 s = ${fsPerSecond.toPrecision(fsPerSecond >= 100 ? 4 : 2)} fs`
@@ -370,7 +356,9 @@ export function rateLabel(fsPerSecond: number): string {
 /** Time for display: enough decimals for the current rate. */
 export function timeLabel(t: number, fsPerSecond: number): string {
   const decimals = Math.max(1, Math.min(4, Math.ceil(-Math.log10(fsPerSecond / 10))))
-  return `${t.toFixed(decimals)} fs`
+  // Never "-0.0 fs": a time that rounds to zero shows as zero.
+  const text = t.toFixed(decimals)
+  return `${Number(text) === 0 ? (0).toFixed(decimals) : text} fs`
 }
 
 // ---------------------------------------------------------------- the Moving particle tab

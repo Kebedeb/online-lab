@@ -6,6 +6,7 @@ import type { Handle } from './handles'
 import { Legend, type LegendItem } from './Legend'
 import { PlotCanvas } from './PlotCanvas'
 import { groupLevels, signed, type Solution } from './solution'
+import { passToNearer } from './touchArea'
 
 const SUB = '₀₁₂₃₄₅₆₇₈₉'
 /** "E₁₂": level numbers as subscripts. */
@@ -426,11 +427,11 @@ function HandleButton(props: {
       aria-valuetext={`${value.toFixed(decimals)} ${spec.unit}`.trim()}
       aria-orientation={handle.axis === 'x' ? 'horizontal' : 'vertical'}
       onPointerDown={(e) => {
-        if (e.button !== 0) return
+        if (e.button !== 0 || passToNearer(e)) return
         e.preventDefault()
         e.stopPropagation()
         e.currentTarget.setPointerCapture?.(e.pointerId)
-        e.currentTarget.focus()
+        e.currentTarget.focus({ preventScroll: true })
         drag.current = handle
         props.onHandle(handle, value, 'start')
       }}
@@ -755,6 +756,7 @@ function RegionEdges({ f, region, onRegion }: { f: Frame; region: [number, numbe
           aria-valuenow={Number(region[edge].toFixed(3))}
           aria-valuetext={`${signed(region[edge], 3)} nm`}
           onPointerDown={(e) => {
+            if (passToNearer(e)) return
             e.preventDefault()
             e.stopPropagation()
             e.currentTarget.setPointerCapture?.(e.pointerId)

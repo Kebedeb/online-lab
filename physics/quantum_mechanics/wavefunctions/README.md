@@ -13,9 +13,11 @@ above is computed for every animation frame by `src/animate.ts`, in
 TypeScript, because it must run 60 times a second.
 
 The lab's page is `web/src/views/physics/quantum_mechanics/wavefunctions/`,
-with two tabs: "Bound states" (step 2 of the plan) and "Superposition"
-(step 3). Both can measure the particle's position. The plain test page from
-step 1 is still at `#/test/wavefunctions` (not linked from anywhere).
+with three tabs: "Bound states" (step 2 of the plan) and "Superposition"
+(step 3), in `StatesLab.tsx`, and "Moving particle" (step 4), in
+`MovingLab.tsx`. All three can measure the particle's position.
+`web/.../wavefunctions/solver.node.test.ts` runs the solver through Pyodide
+and compares it with ordinary Python (`tests/reference.json`).
 `src/potentials.ts` is a TypeScript copy of the potentials, so the page can
 draw them before Python has loaded, and `src/drawing.ts` holds the rules for
 drawing a potential by hand (below). `src/hydrogen.ts` holds hydrogen's exact
@@ -447,6 +449,13 @@ more, so drawn steps stay sharp. Erase returns columns to the floor.
 repeated x at each step. Undo and Redo keep up to 100 drawings and cover
 strokes, erasing and Clear all. `tests/drawing.test.ts` checks all of
 this, including 200 random strokes that must give valid `drawn` settings.
+
+By keyboard (`keyDraw`), the arrow keys move a cursor along the drawing and
+raise or lower it there. The first change is a flat brush 7 columns wide.
+After the cursor has moved on by at most 10 columns (one Shift step), the
+next change joins the column changed last to this one with a straight line,
+so moving along and setting heights draws a continuous line.
+`tests/keyboard-drawing.test.ts` checks it.
 
 ## Limits
 
