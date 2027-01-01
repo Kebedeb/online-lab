@@ -93,7 +93,7 @@ On a phone the bar wraps into rows and the bench scrolls sideways when the exper
 
 Open **Wavefunctions** from the list (Physics → Quantum mechanics), or go to <http://localhost:5173/#/physics/quantum_mechanics/wavefunctions>. Like the Stern–Gerlach lab, it has no explanation text; the physics is in `physics/quantum_mechanics/wavefunctions/README.md`. It has three tabs under the title, **Bound states**, **Superposition** and **Moving particle**; the address ends in `/superposition` or `/moving` on the second and third, and the browser's Back button returns to the previous tab.
 
-**What you should see first:** a finite well (a white box shape, its floor at 0 eV and its rim at 10 eV) with six gray energy levels, the lowest one amber, and below it an amber hump: where the particle is likely to be. The levels appear at once, before the solver has loaded; a small "Loading the solver" line sits at the bottom of the right panel for a few seconds the first time, then disappears.
+**What you should see first:** a finite well (a white box shape, its floor at 0 eV and its rim at 10 eV) with six gray energy levels, the lowest one amber, and below it an amber hump: where the particle is likely to be. The levels appear at once, before the solver has loaded; a small line sits at the bottom of the right panel the first time: "Loading the solver: 4.1 of 16.4 MB" while the solver downloads, then just "Loading the solver" while it starts, then it disappears. Nothing in the lab names Python. On a fast connection that takes a few seconds; at 5 Mbit/s about 20 seconds. Anything you change meanwhile is solved as soon as it is ready. The home page and the Stern–Gerlach lab never download any of the Python files; only this lab does, once per visit (going back to the home page and returning does not download it again).
 
 **Try it:**
 
@@ -126,7 +126,9 @@ Open **Wavefunctions** from the list (Physics → Quantum mechanics), or go to <
 
 If the solver cannot load (for example offline on a first visit), a box says so and offers **Retry**; the saved opening levels can still be explored (on the Moving particle tab, the opening run still plays). If you change the potential then, its levels are hidden (the panel says "No levels for these settings yet"), because the old ones belong to another potential.
 
-On a phone the graphs come first, then the play bar, then the settings; the page scrolls.
+On a phone the graphs come first, then the play bar, then the settings; the page scrolls when your finger starts outside the graphs. Every handle, drawing and erasing, and choosing a region work by touch; a handle reacts within about 20 px of its mark, and where two handles are close, the nearer one is taken.
+
+Drawing by keyboard: click the upper graph (or Tab to it), then the left and right arrows move along the drawing and up and down raise and lower it there; Shift moves 10 times as far. Moving along and then setting the height joins the two points with a straight line.
 
 ### Adding a simulation
 
@@ -169,18 +171,6 @@ If a `sim.json` is wrong, the build stops and names the file and every problem i
 
 A simulation's page is found automatically too: the view for `physics/quantum_mechanics/stern_gerlach` lives in `web/src/views/physics/quantum_mechanics/stern_gerlach/index.tsx`. A simulation without one is still listed, and its page says it has not been built yet.
 
-### The wavefunction test page
-
-Open **<http://localhost:5173/#/test/wavefunctions>** (it is not linked from anywhere). It is a plain page for checking the wavefunction solver, which is Python running in your browser:
-
-1. The line under the title shows the start-up: "Downloading Python: X of Y MB", "Starting Python", "Loading NumPy", "Loading the program", then **Python is ready.** The first time this takes about 6–8 seconds; later visits come from the browser's cache and are faster. If it fails, the line says why and offers **Try again**.
-2. Pick a potential from **Potential** and move its sliders. The upper graph shows the potential (white) and its energy levels (gray; the chosen one amber). While you drag, a quick solve runs; when you let go, an accurate one follows.
-3. **Level** chooses which wavefunction the lower graph shows. **Play ψ₁ + ψ₂** shows the first two levels together moving in time; **Pause** stops it.
-4. Choose **Drawn** and draw a potential with the mouse (or a finger) in the extra box; it is solved as you draw.
-5. **Speed** lists the download, start-up, solve times, the delay from dragging to the result, and the animation time per frame. **Measure solve and animation times** repeats each solve 10 times and reports the middle value.
-
-The home page and the Stern–Gerlach lab never download any of the Python files; only pages that use Python do.
-
 ### Stopping
 
 Press `Ctrl + C` in the terminal where the server is running.
@@ -190,7 +180,7 @@ Press `Ctrl + C` in the terminal where the server is running.
 Run these from `web/` before handing work over. Each should finish without errors.
 
 ```sh
-npm test            # all tests, including the models in physics/; ends with "Tests  162 passed" (the number will grow)
+npm test            # all tests, including the models in physics/; ends with "Tests  312 passed" (the number will grow)
 npm run lint        # code style checks for web/, then physics/ and ee/; no errors when all is well
 npm run typecheck   # TypeScript checks; prints nothing when all is well
 npm run build       # builds the finished site into web/dist/
@@ -209,7 +199,7 @@ The wave tests print the numbers they measured, such as the frequency error and 
 
 Model tests live next to their model (for example `physics/quantum_mechanics/stern_gerlach/tests/`), but are run from `web/`. Those folders have no packages of their own, so their tests use `describe`, `it` and `expect` without importing them.
 
-`npm test` also starts real Python (Pyodide) inside Node for two test files (`*.node.test.ts`): the Python runner's own tests and the wavefunction solver through Pyodide. They use the NumPy file from step 2 and take a few seconds to start.
+`npm test` also starts real Python (Pyodide) inside Node for some of the `*.node.test.ts` files: the Python runner's own tests, and the wavefunction solver through Pyodide (`solver.node.test.ts`, `levels.node.test.ts` and `moving.node.test.ts` next to the lab's page). They use the NumPy file from step 2 and take a few seconds to start. The other `*.node.test.ts` files only read the style sheets (for example, that disabled buttons stay readable).
 
 ### The Python tests (wavefunction solver)
 
@@ -303,8 +293,7 @@ To see the reduced-motion behaviour, turn on "reduce motion" in your system sett
 | `npm ci` or the build stops with `Could not download ... numpy-...whl` | The first install needs the internet to fetch NumPy for Pyodide (step 2). Connect and run `npm run fetch:python` in `web/`. |
 | `numpy-...whl does not match Pyodide's lock file, so it was not used.` | The downloaded file is not the one Pyodide expects (a broken download, or a proxy changed it). The bad file has been deleted; run `npm run fetch:python` again. If it keeps happening, do not work around it: tell Biruk. |
 | `NumPy for Pyodide ... is not in web/.cache/...` in `npm test` | Run `npm run fetch:python` in `web/`. |
-| The Wavefunctions lab says "The solver could not be loaded" | Check the connection and press **Retry**. As with the test page below, the files under `pyodide/` must load from the site's own address. |
-| The test page stays on "Downloading Python" or shows an error | Check the connection and press **Try again**. In the browser's developer tools (F12 → Network), the files under `pyodide/` should load from the same address as the site. |
+| The Wavefunctions lab says "The solver could not be loaded" | Check the connection and press **Retry**; the page does not need reloading. In the browser's developer tools (F12 → Network), the files under `pyodide/` should load from the same address as the site. |
 | `python` is not recognized, or opens the Microsoft Store (Windows) | Install Python from python.org and tick "Add python.exe to PATH"; open a new terminal. Not needed for the website itself. |
 | `No module named pytest` or `No module named numpy` | The project's `.venv` is not active, or the packages are not installed in it. Activate it and run the `pip install` line in section 4. |
 | The development server shows `403 Restricted` for a file | It only reads files in `web/`, `physics/` and `ee/`. A model file anywhere else in the repository is refused on purpose. |
