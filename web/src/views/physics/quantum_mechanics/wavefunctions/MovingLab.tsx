@@ -20,7 +20,8 @@ import {
   type History,
   HIGH as DRAW_HIGH,
   LOW as DRAW_LOW,
-  nudge,
+  keyDraw,
+  type KeyLine,
   record,
   redo,
   startHistory,
@@ -94,6 +95,7 @@ import {
 } from './labParts'
 import type { LegendItem } from './Legend'
 import { type Clock, createClock, densityOf, type Source, useTime, waveAt } from './live'
+import { passToNearer } from './touchArea'
 import { NumberField } from './NumberField'
 import {
   type FreeAnswer,
@@ -207,7 +209,7 @@ export function MovingLab({ makeSolver, onTab, active, view, onView, parts, onPa
 
   // While a handle is dragged or a stroke drawn: quick solves. Final numbers only ever come from an accurate one.
   const [dragging, setDragging] = useState(false)
-  const { status, solution, error, retry, request } = useSolver<MovingSolution>(settings, dragging ? 'quick' : 'accurate', OPENING, makeSolver, null, MOVING_SOLVE)
+  const { status, downloaded, solution, error, retry, request } = useSolver<MovingSolution>(settings, dragging ? 'quick' : 'accurate', OPENING, makeSolver, null, MOVING_SOLVE)
 
   // Time, outside React.
   const [clock] = useState<Clock>(() => createClock())
@@ -320,7 +322,8 @@ export function MovingLab({ makeSolver, onTab, active, view, onView, parts, onPa
       setEnded(why)
     }
     const tick = (now: number) => {
-      const dt = Math.min(0.1, (now - last) / 1000)
+      // A frame's time can be a little before the moment Play was pressed: never step back.
+      const dt = Math.max(0, Math.min(0.1, (now - last) / 1000))
       last = now
       const { rate: r, source: src, runFor: getRun, free: f } = live.current
       if (!src) return
@@ -432,6 +435,7 @@ export function MovingLab({ makeSolver, onTab, active, view, onView, parts, onPa
 
   // Drawing
   const strokeRef = useRef<Stroke | null>(null)
+  const keyLine = useRef<{ values: Float64Array; line: KeyLine } | null>(null)
   const onStroke = (x: number, v: number, phase: 'start' | 'move' | 'end') => {
     if (phase === 'start') {
       startDrag()
@@ -582,7 +586,10 @@ export function MovingLab({ makeSolver, onTab, active, view, onView, parts, onPa
     if (e.key === 'ArrowLeft') setCursor((c) => Math.max(0, c - big))
     else if (e.key === 'ArrowRight') setCursor((c) => Math.min(COLUMNS - 1, c + big))
     else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-      drawChange((h) => record(h, nudge(h.present, cursor, (e.key === 'ArrowUp' ? 0.5 : -0.5) * big)))
+      // Joined to the last keyboard change, while the drawing is still the one it made.
+      const r = keyDraw(drawing.present, cursor, (e.key === 'ArrowUp' ? 0.5 : -0.5) * big, keyLine.current?.values === drawing.present ? keyLine.current.line : null)
+      drawChange((h) => record(h, r.values))
+      keyLine.current = r
       setDrawnYet(true)
     } else return
     e.preventDefault()
@@ -592,6 +599,8 @@ export function MovingLab({ makeSolver, onTab, active, view, onView, parts, onPa
   const split = useMemo(() => sides(shape), [shape])
   const endedToward = ended === 'left' && !free && !two && headsToward(shape, packets[0]) ? packets[0].direction : null
   const empty = source === null
+  // Two packets that cancel completely: nothing to show, but the particle can still be changed.
+  const cancelled = empty && !free && lv.vectors !== null && packets.length > 1
   const notes = [note, busy ? 'Measuring' : null, made && made.held < 0.999 && !free ? 'Part of the packet is too fast to show' : null].filter(Boolean) as string[]
   const kindName = drawn ? 'Draw your own' : kindSpec(base.kind).name
 
@@ -693,6 +702,7 @@ export function MovingLab({ makeSolver, onTab, active, view, onView, parts, onPa
             cuts={split.cuts}
             names={split.names}
             endedToward={endedToward}
+            message={cancelled ? 'These packets cancel each other out' : null}
             packets={!free && canEdit ? packets : null}
             two={two}
             onMove={movePacket}
@@ -787,7 +797,7 @@ export function MovingLab({ makeSolver, onTab, active, view, onView, parts, onPa
             </section>
           )}
           {status === 'ready' && !accurate && !error && <p className="wf-status wf-muted">Solving</p>}
-          <SolverStatus status={status} error={error} onRetry={retry} />
+          <SolverStatus status={status} error={error} onRetry={retry} downloaded={downloaded} />
         </aside>
       </main>
 
@@ -897,6 +907,8 @@ function MovingGraphs(props: {
   names: string[]
   endedToward: 1 | -1 | null
   /** The packets, when they can be moved (null after a measurement or before the first solve). */
+  /** Said on the graph in place of a state, e.g. when the packets cancel. */
+  message: string | null
   packets: Packet[] | null
   two: boolean
   onMove: (i: number, x: number) => void
@@ -930,6 +942,11 @@ function MovingGraphs(props: {
   // The chances go on the density graph, or on the wavefunction graph when it is shown alone.
   const overlay = (f: Frame, onDensity: boolean): ReactNode => (
     <>
+      {props.message && (
+        <p className="wf-graph__empty" role="status">
+          {props.message}
+        </p>
+      )}
       {shown.length > 0 && <Chances f={f} shown={shown} cuts={props.cuts} />}
       {atStart && props.packets && (
         <ParticleHandles f={f} packets={props.packets} two={props.two} shape={shape} x={levels.x} density={density} onDensity={onDensity} onMove={props.onMove} onAim={props.onAim} onDrag={props.onDrag} />
@@ -1060,11 +1077,11 @@ function DragButton(props: {
       aria-valuetext={props.valueText}
       aria-orientation={props.orientation}
       onPointerDown={(e) => {
-        if (e.button !== 0) return
+        if (e.button !== 0 || passToNearer(e)) return
         e.preventDefault()
         e.stopPropagation()
         e.currentTarget.setPointerCapture?.(e.pointerId)
-        e.currentTarget.focus()
+        e.currentTarget.focus({ preventScroll: true })
         dragging.current = true
         props.onPhase('start')
       }}

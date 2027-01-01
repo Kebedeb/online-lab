@@ -12,6 +12,11 @@ const files = import.meta.glob('@physics/quantum_mechanics/wavefunctions/src/*.p
   eager: true,
 }) as Record<string, string>
 
+/** Bytes as megabytes with one decimal, as the loading line shows them. */
+function megabytes(bytes: number) {
+  return (bytes / 1e6).toFixed(1)
+}
+
 let shared: PythonRunner | null = null
 
 /** One runner for the whole visit: coming back to the lab does not load Python again. */
@@ -26,6 +31,8 @@ export interface SolverState<S extends Solution = Solution> {
   status: SolverStatus
   /** Share of the download done, 0 to 1, while loading. */
   progress: number
+  /** While the solver downloads, how much has arrived, e.g. "4.1 of 16.4 MB"; '' otherwise. The lab's own wording: it never names Python. */
+  downloaded: string
   /** The newest solution received (starts as the saved opening example). */
   solution: S
   /** A message when solving the current settings failed (null otherwise, also while they are being solved). */
@@ -63,6 +70,7 @@ export function useSolver<S extends Solution = Solution>(
   const solver = useRef<Solver | null>(null)
   const [status, setStatus] = useState<SolverStatus>('loading')
   const [progress, setProgress] = useState(0)
+  const [downloaded, setDownloaded] = useState('')
   const [solution, setSolution] = useState<S>(opening)
   // The settings whose solve failed, so an old failure is not shown for new settings.
   const [failed, setFailed] = useState<{ key: string; message: string } | null>(null)
@@ -72,7 +80,9 @@ export function useSolver<S extends Solution = Solution>(
     const s = (solver.current ??= makeSolver())
     let alive = true
     const off = s.onProgress((p: Progress) => {
-      if (alive) setProgress(p.total > 0 ? Math.min(1, p.loaded / p.total) : 0)
+      if (!alive) return
+      setProgress(p.total > 0 ? Math.min(1, p.loaded / p.total) : 0)
+      setDownloaded(p.stage === 'download' && p.total > 0 ? `${megabytes(p.loaded)} of ${megabytes(p.total)} MB` : '')
     })
     // Start after the first picture is on screen.
     const timer = setTimeout(() => {
@@ -139,7 +149,7 @@ export function useSolver<S extends Solution = Solution>(
         : Promise.reject(new Error('The solver is not ready.')),
     [],
   )
-  if (exact) return { status, progress, solution: exact, error: null, retry, request: status === 'ready' ? request : null }
+  if (exact) return { status, progress, downloaded, solution: exact, error: null, retry, request: status === 'ready' ? request : null }
   const error = failed !== null && failed.key === key ? failed.message : null
-  return { status, progress, solution, error, retry, request: status === 'ready' ? request : null }
+  return { status, progress, downloaded, solution, error, retry, request: status === 'ready' ? request : null }
 }

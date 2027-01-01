@@ -329,6 +329,19 @@
   color: var(--bg);
 }
 
+/* In a panel row (Direction): exactly as wide as the boxes above it. */
+.wf-field > .wf-segmented {
+  width: 100%;
+  min-width: 0;
+}
+
+.wf-field > .wf-segmented > .wf-segmented__option {
+  flex-grow: 1;
+  flex-basis: 0;
+  min-width: 0;
+  padding-inline: var(--space-2);
+}
+
 /* ---- The panel ---- */
 
 .wf-panel {
@@ -431,7 +444,7 @@
 }
 
 .wf-stepper__arrow.button:disabled {
-  color: var(--line);
+  color: var(--muted);
   border-color: var(--line);
   cursor: not-allowed;
 }
@@ -715,6 +728,7 @@
 
 .wf-measure {
   display: inline-flex;
+  flex-wrap: wrap; /* on the narrowest phones the buttons go under the count */
   align-items: center;
   gap: var(--space-2);
 }
@@ -831,9 +845,10 @@
   z-index: 2;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  margin: -14px 0 0 -14px;
+  /* A touch area of 44 px around a small mark; the nearest handle wins where areas overlap (touchArea.ts). */
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -870,7 +885,7 @@
 /* A handle's name, shown when it is pointed at or focused. */
 .wf-handle__name {
   position: absolute;
-  bottom: calc(100% + 2px);
+  bottom: calc(50% + 16px);
   left: 50%;
   transform: translateX(-50%);
   padding: 1px var(--space-2);
@@ -950,8 +965,8 @@
 .wf-region-edge {
   position: absolute;
   z-index: 2;
-  width: 20px;
-  margin-left: -10px;
+  width: 44px; /* the touch area; the grip in the middle is 8 px */
+  margin-left: -22px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -961,7 +976,7 @@
 
 .wf-region-edge__grip {
   position: absolute;
-  left: 6px;
+  left: 18px;
   top: 0;
   width: 8px;
   height: 18px;
@@ -1171,6 +1186,18 @@
   .wf-graph__head,
   .wf-switch {
     padding-left: 50px; /* the narrow gutter in draw.ts pads() */
+  }
+
+  /* The view switch fits the phone: its options share the room left of the gutter. */
+  .wf-switch .wf-segmented {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .wf-switch .wf-segmented__option {
+    flex-grow: 1;
+    min-width: 0;
+    padding-inline: var(--space-2);
   }
 
   .wf-graphs {

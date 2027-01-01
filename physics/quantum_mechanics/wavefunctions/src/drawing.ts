@@ -8,6 +8,7 @@
  * - Drawing back over a column replaces its energy: one energy per position.
  * - After a stroke, small wobbles are smoothed; differences between
  *   neighbouring columns of STEP or more are kept as sharp steps.
+ * - keyDraw joins keyboard changes into a continuous line.
  * - toPoints gives the (x, V) points that potentials.py's drawn() accepts.
  *
  * Units: nm and eV. Imports nothing from the website.
@@ -100,6 +101,35 @@ export function nudge(values: Float64Array, column: number, delta: number, brush
   const out = values.slice()
   for (let c = Math.max(0, column - brush); c <= Math.min(COLUMNS - 1, column + brush); c++) out[c] = clampV(out[c] + delta)
   return out
+}
+
+/** A keyboard line in progress: the column last shaped, and the point it joins back to. */
+export interface KeyLine {
+  column: number
+  anchor: { column: number; v: number } | null
+}
+
+/** How far back (columns) a keyboard change joins to the one before it: one Shift step. */
+export const KEY_JOIN = 10
+
+/**
+ * Raises or lowers the drawing at a column by keyboard. The first change is a
+ * flat brush (nudge). After the cursor moves on (by at most KEY_JOIN columns),
+ * the next change joins the previous column to this one with a straight line,
+ * so moving along and setting heights draws a continuous line, not separate
+ * spikes. `line` is what the last call returned (null after any other change).
+ */
+export function keyDraw(values: Float64Array, column: number, delta: number, line: KeyLine | null): { values: Float64Array; line: KeyLine } {
+  let anchor: KeyLine['anchor'] = null
+  if (line && line.column === column) anchor = line.anchor
+  else if (line && Math.abs(line.column - column) <= KEY_JOIN) anchor = { column: line.column, v: values[line.column] }
+  if (!anchor) return { values: nudge(values, column, delta), line: { column, anchor: null } }
+  const out = values.slice()
+  const v = clampV(values[column] + delta)
+  const steps = Math.abs(column - anchor.column)
+  const dir = Math.sign(column - anchor.column)
+  for (let s = 1; s <= steps; s++) out[anchor.column + dir * s] = anchor.v + ((v - anchor.v) * s) / steps
+  return { values: out, line: { column, anchor } }
 }
 
 /**
